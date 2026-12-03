@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Check-in · CSI</title>
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="CSI - Clínica de Saúde e Imagem. Faça seu check-in e confira seus dados.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/logo-csi-simbolo.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
+<meta name="apple-mobile-web-app-title" content="CSI Check-in">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/csi.css?v=20261203a">
+<link rel="stylesheet" href="css/checkin.css?v=20261203a">
+</head>
+<body>
+<div id="faixaTeste" class="faixa-teste" hidden>AMBIENTE DE TESTE · dados fictícios</div>
+<div class="ck">
+  <header class="topo">
+    <img class="topo-logo" src="img/logo-csi-simbolo.svg" alt="" width="89" height="30">
+    <div class="topo-info">
+      <div class="topo-nome">Check-in</div>
+      <div class="topo-sub">CSI · Clínica de Saúde e Imagem</div>
+    </div>
+  </header>
+  <div id="app" class="ck" aria-live="polite"><noscript>Ative o JavaScript para fazer o check-in.</noscript></div>
+</div>
+<!-- Troca de integração: na Fase 2, integracao-simulada.js dá lugar a integracao-real.js (mesmo contrato). -->
+<script src="js/integracao-simulada.js?v=20261203a"></script>
+<script src="js/checkin.js?v=20261203a"></script>
+</body>
+</html>

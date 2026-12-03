@@ -1,0 +1,11 @@
+{
+  "name": "checkin-testes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node prototipo.navegador.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.48.0"
+  }
+}
