@@ -1,0 +1,8 @@
+node_modules/
+__pycache__/
+.DS_Store
+# nunca versionar dado de paciente nem segredo
+*.csv
+*.xlsx
+.env*
+saida/

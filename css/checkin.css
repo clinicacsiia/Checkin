@@ -1,0 +1,90 @@
+/* Telas do check-in por etapas. Mesmos componentes da pré-marcação (marcacao.css), com o prefixo ck-. Usa só as variáveis de css/csi.css. */
+.ck { min-height: 100%; display: flex; flex-direction: column; }
+.ck-prog { background: #fff; padding: 10px 16px 12px; border-bottom: 1px solid var(--csi-border); }
+.ck-prog .txt { display: flex; justify-content: space-between; font-size: 13px; color: var(--csi-text-secondary); margin-bottom: 6px; }
+.ck-prog .barra { height: 8px; border-radius: 8px; background: var(--csi-primary-soft); overflow: hidden; }
+.ck-prog .barra i { display: block; height: 100%; background: var(--csi-primary); border-radius: 8px; transition: width .25s ease; }
+
+.ck-corpo { flex: 1; padding: 18px 16px 24px; max-width: 640px; width: 100%; margin: 0 auto; }
+.ck-corpo h1 { font-size: 22px; line-height: 1.25; margin: 0 0 6px; color: var(--csi-sidebar-bg); outline: none; }
+.ck-corpo .sub { margin: 0 0 16px; color: var(--csi-text-secondary); font-size: 15.5px; line-height: 1.4; }
+
+.ck-rodape { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--csi-border); padding: 10px 16px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+.ck-rodape .lin { display: flex; gap: 10px; max-width: 640px; margin: 0 auto; }
+
+/* Botões */
+.ck-bt { flex: 1; min-height: 50px; border-radius: 12px; font: inherit; font-weight: 700; font-size: 17px; cursor: pointer; border: 2px solid var(--csi-primary-strong); background: var(--csi-primary-strong); color: #fff; padding: 0 14px; }
+.ck-bt:hover { background: var(--csi-primary-strong-hover); border-color: var(--csi-primary-strong-hover); }
+.ck-bt.sec { background: #fff; color: var(--csi-primary-strong); }
+.ck-bt.verde { background: #1f7a3d; border-color: #1f7a3d; }
+.ck-bt:disabled { opacity: .55; cursor: default; }
+.ck-link { background: none; border: 0; color: var(--csi-primary-strong); font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; padding: 10px 4px; min-height: 44px; }
+.ck-bt:focus-visible, .ck-link:focus-visible, .ck-op:focus-visible, .ck-campo input:focus-visible, .ck-campo select:focus-visible { outline: 3px solid var(--csi-primary); outline-offset: 2px; }
+
+/* Cartões e opções */
+.ck-card { background: #fff; border: 1.5px solid var(--csi-border-strong); border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: var(--shadow-sm); }
+.ck-card-topo { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.ck-card-topo .ic { font-size: 22px; flex: none; }
+.ck-card-topo h2 { flex: 1; font-size: 17px; margin: 0; color: var(--csi-sidebar-bg); }
+.ck-card-topo .ck-link { padding: 6px 4px; }
+.ck-lista { display: grid; gap: 10px; }
+.ck-op { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 2px solid var(--csi-border-strong); border-radius: 14px; padding: 14px; min-height: 56px; font: inherit; color: inherit; cursor: pointer; box-shadow: var(--shadow-sm); }
+.ck-op .ic { font-size: 26px; flex: none; }
+.ck-op .tx { flex: 1; min-width: 0; }
+.ck-op .tx b { display: block; font-size: 16.5px; }
+.ck-op .tx small { display: block; color: var(--csi-text-secondary); font-size: 13.5px; margin-top: 2px; }
+.ck-op[aria-checked="true"] { border-color: var(--csi-primary); background: var(--csi-primary-soft); }
+.ck-op[aria-checked="true"]::after { content: '✓'; color: var(--csi-primary-strong); font-weight: 800; font-size: 20px; }
+
+/* Tabela de dados (rótulo à esquerda, valor à direita) */
+.ck-dados { width: 100%; border-collapse: collapse; }
+.ck-dados td { padding: 8px 0; border-bottom: 1px solid var(--csi-border); vertical-align: top; font-size: 15.5px; }
+.ck-dados tr:last-child td { border-bottom: 0; }
+.ck-dados td:first-child { color: var(--csi-text-secondary); width: 40%; padding-right: 8px; }
+.ck-dados .vazio { color: var(--csi-text-muted); font-style: italic; }
+.ck-dados .mudou { background: #fff8e1; }
+.ck-antes { display: block; color: var(--csi-text-muted); text-decoration: line-through; font-size: 13.5px; }
+
+/* Formulário */
+.ck-form { display: grid; gap: 14px; }
+.ck-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ck-campo { display: flex; flex-direction: column; gap: 6px; }
+.ck-campo.largo { grid-column: 1 / -1; }
+.ck-campo label { font-weight: 650; font-size: 15px; }
+.ck-campo small { color: var(--csi-text-secondary); font-size: 13px; }
+.ck-campo input, .ck-campo select { width: 100%; font: inherit; font-size: 17px; padding: 12px 13px; min-height: 50px; border: 2px solid var(--csi-border-strong); border-radius: 12px; background: #fff; color: inherit; }
+.ck-campo input:focus, .ck-campo select:focus { outline: none; border-color: var(--csi-primary); box-shadow: var(--csi-focus); }
+.ck-campo input[readonly] { background: #f1f3f5; color: var(--csi-text-secondary); }
+.ck-campo[data-erro] input, .ck-campo[data-erro] select { border-color: var(--erro); }
+.ck-campo .msg { color: var(--erro); font-weight: 600; font-size: 14px; min-height: 0; }
+.ck-erro { color: var(--erro); font-weight: 600; margin: 12px 0 0; min-height: 1.2em; }
+.ck-chk { display: flex; gap: 10px; align-items: flex-start; font-size: 16px; margin: 14px 0; line-height: 1.4; }
+.ck-chk input { width: 24px; height: 24px; flex: none; margin-top: 1px; }
+
+/* Avisos e situação */
+.ck-info { margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; color: var(--csi-text-secondary); }
+.ck-aviso { background: #fff4d6; border: 2px solid #e0b43c; border-radius: 14px; padding: 12px 14px; margin: 0 0 14px; font-size: 15.5px; line-height: 1.45; color: #4a3300; }
+.ck-status { border-radius: 16px; padding: 18px 16px; text-align: center; margin-bottom: 14px; }
+.ck-status .grande { font-size: 44px; line-height: 1; }
+.ck-status h1 { margin-top: 8px; color: inherit; }
+.ck-status.ok { background: #e7f6ec; color: #17602f; border: 2px solid #1f7a3d; }
+.ck-status.pre { background: #fff3d6; color: #6e4700; border: 2px solid #c9a24a; }
+.ck-badge { display: inline-block; font-size: 12.5px; font-weight: 800; padding: 3px 10px; border-radius: 12px; background: var(--csi-primary-soft); color: var(--csi-primary-strong); }
+.ck-badge.ok { background: #e7f6ec; color: #17602f; }
+.ck-badge.vencida { background: #fdecea; color: #8c1d18; margin-left: 6px; }
+.ck-num { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 18px; color: var(--csi-sidebar-bg); }
+
+/* Boas-vindas */
+.ck-hero { text-align: center; padding: 18px 4px 8px; }
+.ck-hero img { width: 180px; max-width: 60%; height: auto; margin: 8px auto 18px; display: block; }
+.ck-hero h1 { font-size: 26px; }
+.ck-passos { list-style: none; padding: 0; margin: 18px 0; display: grid; gap: 10px; text-align: left; }
+.ck-passos li { display: flex; gap: 12px; align-items: center; background: #fff; border: 1.5px solid var(--csi-border); border-radius: 14px; padding: 12px 14px; font-size: 15.5px; }
+.ck-passos .n { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--csi-primary-soft); color: var(--csi-primary-strong); font-weight: 800; display: grid; place-items: center; }
+
+/* Carregando (esqueleto) */
+.ck-esq { height: 56px; border-radius: 14px; background: linear-gradient(90deg, #eef1f4 25%, #f8f9fa 50%, #eef1f4 75%); background-size: 200% 100%; animation: ckesq 1.1s infinite linear; margin-bottom: 10px; }
+@keyframes ckesq { to { background-position: -200% 0; } }
+
+@media (max-width: 420px) { .ck-grade { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .ck-esq { animation: none; } .ck-prog .barra i { transition: none; } }
