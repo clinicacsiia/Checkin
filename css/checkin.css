@@ -96,12 +96,10 @@
 @media (max-height: 640px) { .ck-cena { display: none; } }
 
 /* Marcas: fachada da CSI e Núcleo Pediátrico Desenvoar */
-.ck-foto { display: block; width: 100%; height: auto; aspect-ratio: 900 / 621; object-fit: cover; border-radius: 16px; margin: 0 0 6px; }
 .ck-marca { display: flex; align-items: center; gap: 12px; background: #f8f4ee; border: 1.5px solid var(--csi-border); border-radius: 16px; padding: 10px 14px 10px 10px; margin: 0 0 14px; text-align: left; }
 .ck-marca img { width: 38%; max-width: 150px; height: auto; flex: none; border-radius: 10px; }
 .ck-marca p { margin: 0; font-size: 15px; line-height: 1.4; color: var(--csi-text-main); }
-@media (max-height: 640px) { .ck-foto { display: none; } }
-
+@media (max-height: 640px) { 
 /* Cena 3D da chegada: o desenho SVG fica por baixo e some quando o canvas entra */
 .ck-cena.verde { max-width: 380px; margin-left: auto; margin-right: auto; }
 .ck-cena.com3d > svg { visibility: hidden; }
