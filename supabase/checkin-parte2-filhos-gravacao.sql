@@ -1,6 +1,6 @@
 -- Checkin CSI — Fases 3 e 4, parte 2: filhos do responsável, gravação no Klingo, check-in pela API e fila de pendências da recepção.
 -- Projeto Supabase: nrvuynjwcgwpjdptkiay (o mesmo do webchat). Pré-requisito: supabase/checkin-parte1-leitura.sql (já aplicada em 04/12/2026).
--- NADA DISTO FOI APLICADO NA PRODUÇÃO: só com o OK do dono. Tudo continua DESLIGADO por padrão (checkin_grava_klingo = nao, checkin_faz_checkin = nao).
+-- APLICADA NA PRODUÇÃO em 04/12/2026 (migração checkin_parte2_filhos_gravacao, com OK do dono). Tudo continua DESLIGADO por padrão (checkin_grava_klingo = nao, checkin_faz_checkin = nao).
 --
 -- FLUXOGRAMA
 --   identificar (parte 1) → token de 15 min ligado a klingo_identidade.chave (hash de CPF + nascimento do RESPONSÁVEL)
