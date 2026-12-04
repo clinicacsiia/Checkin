@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261204g';
+  const VERSAO = '20261204h';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -54,12 +54,12 @@
   // tipo: texto | cpf | data | fone | cep | email | sexo | uf ; so_leitura: o paciente vê, mas não altera (identidade ou recepção)
   const GRUPOS = [
     { id: 'pessoais', ic: '👤', titulo: 'Dados pessoais', campos: [
-      { id: 'nome', rotulo: 'Nome', tipo: 'texto', so_leitura: 'Para mudar o nome, fale com a recepção.', largo: true },
+      { id: 'nome', rotulo: 'Nome', tipo: 'texto', so_leitura: 'Para atualizar este dado, fale com a recepcionista.', recepcao: true, largo: true },
       { id: 'cpf', rotulo: 'CPF', tipo: 'cpf', so_leitura: 'Usado para confirmar quem é você.' },
       { id: 'nascimento', rotulo: 'Data de nascimento', tipo: 'data', so_leitura: 'Usada para confirmar quem é você.' },
       { id: 'sexo', rotulo: 'Sexo', tipo: 'sexo' },
       { id: 'rg', rotulo: 'RG', tipo: 'texto', max: 20 },
-      { id: 'mae', rotulo: 'Nome da mãe', tipo: 'texto', largo: true, max: 120 },
+      { id: 'mae', rotulo: 'Nome da mãe', tipo: 'texto', so_leitura: 'Para atualizar este dado, fale com a recepcionista.', recepcao: true, largo: true },
     ] },
     { id: 'contato', ic: '📱', titulo: 'Contato', campos: [
       { id: 'celular', rotulo: 'Celular', tipo: 'fone', obrigatorio: true },
@@ -76,8 +76,8 @@
       { id: 'cidade', rotulo: 'Cidade', tipo: 'texto', max: 60 },
     ] },
     { id: 'convenio', ic: '💳', titulo: 'Convênio', campos: [
-      { id: 'operadora', rotulo: 'Operadora', tipo: 'texto', so_leitura: 'Para trocar de convênio, fale com a recepção.' },
-      { id: 'plano', rotulo: 'Plano', tipo: 'texto', so_leitura: 'Para trocar de plano, fale com a recepção.' },
+      { id: 'operadora', rotulo: 'Operadora', tipo: 'texto', so_leitura: 'Para atualizar este dado, fale com a recepcionista.', recepcao: true },
+      { id: 'plano', rotulo: 'Plano', tipo: 'texto', so_leitura: 'Para atualizar este dado, fale com a recepcionista.', recepcao: true },
       { id: 'matricula', rotulo: 'Número da matrícula (carteirinha)', tipo: 'texto', max: 30, largo: true },
       { id: 'validade', rotulo: 'Validade da carteirinha', tipo: 'data' },
     ] },
@@ -299,7 +299,8 @@
       return h('tr', { class: mudou ? 'mudou' : null },
         h('td', {}, C.rotulo),
         h('td', {}, comAntes && mudou ? h('span', { class: 'ck-antes' }, exibir(C, antes) || '(vazio)') : null,
-          v ? h('b', {}, exibir(C, v)) : h('span', { class: 'vazio' }, 'não informado'),
+          v ? h('b', {}, exibir(C, v)) : h('span', { class: 'vazio' }, C.recepcao ? 'a recepção preenche' : 'não informado'),
+          C.recepcao ? h('small', { class: 'ck-recep' }, 'Para atualizar, fale com a recepcionista.') : null,
           C.id === 'validade' && v && v < hojeIso() ? h('span', { class: 'ck-badge vencida' }, 'vencida') : null));
     })));
   }
@@ -309,6 +310,7 @@
     return {
       conteudo: [cena('conferir', 'Desenho de uma pilha de cartões de cadastro com um visto'), h('h1', {}, 'Confira seus dados'),
         h('p', { class: 'sub' }, 'É assim que seu cadastro está na clínica. Se algo estiver errado ou faltando, toque em Corrigir.'),
+        h('p', { class: 'ck-info' }, 'Nome, nome da mãe, convênio, Cartão SUS e nome social só a recepção atualiza. Se algum estiver errado, fale com a recepcionista.'),
         ...GRUPOS.map((G) => h('section', { class: 'ck-card', 'aria-labelledby': 'g-' + G.id },
           h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, G.ic), h('h2', { id: 'g-' + G.id }, G.titulo),
             h('button', { class: 'ck-link', type: 'button', 'aria-label': 'Corrigir ' + G.titulo, onclick: () => { E.grupo = G.id; ir('corrigir'); } }, 'Corrigir')),

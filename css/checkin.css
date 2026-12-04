@@ -103,3 +103,5 @@
 /* Cena 3D da chegada: o desenho SVG fica por baixo e some quando o canvas entra */
 .ck-cena.verde { max-width: 380px; margin-left: auto; margin-right: auto; }
 .ck-cena.com3d > svg { visibility: hidden; }
+
+.ck-dados .ck-recep { display: block; margin-top: 2px; font-size: 13px; color: var(--csi-text-muted); }
