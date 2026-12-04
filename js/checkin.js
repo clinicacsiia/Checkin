@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261203a';
+  const VERSAO = '20261204a';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -114,6 +114,15 @@
       h('div', { class: 'barra', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, 'aria-label': 'Progresso do check-in' }, h('i', { style: `width:${pct}%` })));
   }
 
+  // Ilustração da etapa (decorativa: o texto da tela já diz tudo). Vem de js/ilustracoes.js; se faltar, a tela segue sem ela.
+  function cena(nome, alt) {
+    const svg = (window.CSI_CENAS || {})[nome];
+    if (!svg) return null;
+    const el = h('div', { class: 'ck-cena' + (nome === 'pronto' ? ' verde' : ''), role: 'img', 'aria-label': alt });
+    el.innerHTML = svg;
+    return el;
+  }
+
   function rodape(...bts) { return h('div', { class: 'ck-rodape' }, h('div', { class: 'lin' }, ...bts)); }
   const erroEl = () => h('p', { class: 'ck-erro', role: 'alert' }, E.erro || '');
 
@@ -130,7 +139,7 @@
 
   function telaInicio() {
     return {
-      conteudo: [h('div', { class: 'ck-hero' },
+      conteudo: [cena('inicio', 'Desenho da fachada da clínica com um selo de proteção'), h('div', { class: 'ck-hero' },
         h('img', { src: 'img/logo-csi.svg', alt: 'CSI - Clínica de Saúde e Imagem', width: 180, height: 60 }),
         h('h1', {}, 'Faça seu check-in'),
         h('p', { class: 'sub' }, 'Avise que você chegou e confira seus dados. Leva menos de 2 minutos.'),
@@ -163,7 +172,7 @@
       campoTexto({ id: 'nasc', rotulo: 'Data de nascimento', inputmode: 'numeric', placeholder: 'DD/MM/AAAA', mascara: 'data', valor: E.nascDigitado || '' }),
       erroEl());
     return {
-      conteudo: [h('h1', {}, 'Quem está chegando?'),
+      conteudo: [cena('identificacao', 'Desenho de um documento e de um celular'), h('h1', {}, 'Quem está chegando?'),
         h('p', { class: 'sub' }, 'Digite o CPF e a data de nascimento de quem vai ser atendido.'),
         API.modo === 'simulada' ? h('p', { class: 'ck-aviso' }, API.dica) : null,
         form],
@@ -209,7 +218,7 @@
       }, h('span', { class: 'ic', 'aria-hidden': 'true' }, '🩺'), h('span', { class: 'tx' }, h('b', {}, `${m.hora} · ${m.procedimento}`), h('small', {}, `${m.profissional} · ${m.unidade}`), h('small', {}, 'Marcação nº ', h('span', { class: 'ck-num' }, String(m.id)))))))
       : h('p', { class: 'ck-aviso' }, 'Não achamos marcação para hoje. Você pode conferir seus dados mesmo assim; depois, procure a recepção.');
     return {
-      conteudo: [h('h1', {}, `Olá, ${primeiroNome()}!`), h('p', { class: 'sub' }, 'Estas são as suas marcações de hoje. Toque para tirar alguma do check-in.'), lista],
+      conteudo: [cena('marcacoes', 'Desenho de um calendário com dois itens marcados'), h('h1', {}, `Olá, ${primeiroNome()}!`), h('p', { class: 'sub' }, 'Estas são as suas marcações de hoje. Toque para tirar alguma do check-in.'), lista],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Não sou eu'), h('button', { class: 'ck-bt', type: 'button', onclick: () => ir('conferir') }, 'Continuar')),
     };
   }
@@ -229,7 +238,7 @@
   function telaConferir() {
     const n = Object.keys(alteracoes()).length;
     return {
-      conteudo: [h('h1', {}, 'Confira seus dados'),
+      conteudo: [cena('conferir', 'Desenho de uma pilha de cartões de cadastro com um visto'), h('h1', {}, 'Confira seus dados'),
         h('p', { class: 'sub' }, 'É assim que seu cadastro está na clínica. Se algo estiver errado ou faltando, toque em Corrigir.'),
         ...GRUPOS.map((G) => h('section', { class: 'ck-card', 'aria-labelledby': 'g-' + G.id },
           h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, G.ic), h('h2', { id: 'g-' + G.id }, G.titulo),
@@ -268,7 +277,7 @@
     });
     const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarGrupo(G, form); } }, h('div', { class: 'ck-grade' }, campos));
     return {
-      conteudo: [h('h1', {}, G.titulo), h('p', { class: 'sub' }, 'Corrija o que estiver errado. A mudança só vai para o sistema da clínica quando você confirmar no fim.'), form],
+      conteudo: [cena('corrigir', 'Desenho de um campo de texto sendo editado com um lápis'), h('h1', {}, G.titulo), h('p', { class: 'sub' }, 'Corrija o que estiver errado. A mudança só vai para o sistema da clínica quando você confirmar no fim.'), form],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => { E.form = null; E.errosForm = null; ir('conferir'); } }, 'Cancelar'),
         h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarGrupo(G, form) }, 'Salvar')),
     };
@@ -304,7 +313,7 @@
     const aceite = h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', checked: E.aceite, onchange: (ev) => { E.aceite = ev.target.checked; desenhar(); } }),
       h('span', {}, 'Confirmo que sou o paciente (ou o responsável por ele) e que os dados estão corretos.'));
     return {
-      conteudo: [h('h1', {}, 'Confirmar'), h('p', { class: 'sub' }, 'Confira o resumo antes de enviar.'), resumo, marc, aceite, erroEl()],
+      conteudo: [cena('confirmar', 'Desenho de um cartão antigo e um cartão novo, com uma seta entre eles'), h('h1', {}, 'Confirmar'), h('p', { class: 'sub' }, 'Confira o resumo antes de enviar.'), resumo, marc, aceite, erroEl()],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('conferir') }, 'Voltar'),
         h('button', { class: 'ck-bt verde', type: 'button', disabled: !E.aceite || E.ocupado, onclick: confirmar }, E.ocupado ? 'Enviando…' : 'Confirmar check-in')),
     };
@@ -329,8 +338,9 @@
     const nomeCampo = (k) => campoDe(k).C?.rotulo || k;
     return {
       conteudo: [
+        tudoOk ? cena('pronto', 'Desenho de um selo verde de confirmação com confete') : null,
         h('div', { class: 'ck-status ' + (tudoOk ? 'ok' : 'pre'), role: 'status' },
-          h('div', { class: 'grande', 'aria-hidden': 'true' }, tudoOk ? '✅' : '⚠️'),
+          tudoOk && window.CSI_CENAS ? null : h('div', { class: 'grande', 'aria-hidden': 'true' }, tudoOk ? '✅' : '⚠️'),
           h('h1', {}, okCheckin.length ? 'Chegada registrada' : 'Dados enviados'),
           h('p', {}, tudoOk ? 'Aguarde: você será chamado pelo nome.' : 'Quase tudo certo. Passe na recepção para terminar.')),
         okCheckin.length ? h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('h2', {}, 'Suas marcações')),

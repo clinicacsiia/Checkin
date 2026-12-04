@@ -88,3 +88,9 @@
 
 @media (max-width: 420px) { .ck-grade { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .ck-esq { animation: none; } .ck-prog .barra i { transition: none; } }
+
+/* Ilustrações das etapas (decorativas) */
+.ck-cena { margin: 0 0 14px; border-radius: 16px; background: linear-gradient(180deg, var(--csi-primary-soft), var(--csi-background)); overflow: hidden; }
+.ck-cena.verde { background: linear-gradient(180deg, #e7f6ec, var(--csi-background)); }
+.ck-cena svg { display: block; width: 100%; max-width: 380px; height: auto; margin: 0 auto; }
+@media (max-height: 640px) { .ck-cena { display: none; } }
