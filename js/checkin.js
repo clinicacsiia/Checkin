@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261204b';
+  const VERSAO = '20261204c';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -139,7 +139,7 @@
 
   function telaInicio() {
     return {
-      conteudo: [cena('inicio', 'Desenho da fachada da clínica com um selo de proteção'), h('div', { class: 'ck-hero' },
+      conteudo: [h('img', { class: 'ck-foto', src: 'img/marca/fachada-csi.jpg', alt: 'Fachada da CSI - Clínica de Saúde e Imagem', width: 704, height: 458 }), h('div', { class: 'ck-hero' },
         h('img', { src: 'img/logo-csi.svg', alt: 'CSI - Clínica de Saúde e Imagem', width: 180, height: 60 }),
         h('h1', {}, 'Faça seu check-in'),
         h('p', { class: 'sub' }, 'Avise que você chegou e confira seus dados. Leva menos de 2 minutos.'),
@@ -148,6 +148,8 @@
           h('li', {}, h('span', { class: 'n' }, '2'), 'Veja suas marcações de hoje'),
           h('li', {}, h('span', { class: 'n' }, '3'), 'Confira e, se precisar, corrija seu cadastro'),
           h('li', {}, h('span', { class: 'n' }, '4'), 'Pronto: aguarde ser chamado')),
+        h('div', { class: 'ck-marca' }, h('img', { src: 'img/marca/logo-desenvoar.jpg', alt: 'Desenvoar - Núcleo Pediátrico', width: 640, height: 433 }),
+          h('p', {}, 'Pediatria: atendimento do ', h('b', {}, 'Núcleo Pediátrico Desenvoar'), ', dentro da CSI.')),
         h('p', { class: 'ck-info' }, 'Seus dados são usados só para o seu atendimento na CSI e não ficam guardados neste aparelho.'))],
       botoes: rodape(h('button', { class: 'ck-bt', type: 'button', onclick: () => ir('identificacao') }, 'Começar')),
     };
