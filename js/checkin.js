@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261204b';
+  const VERSAO = '20261204f';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -115,10 +115,43 @@
       h('div', { class: 'barra', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, 'aria-label': 'Progresso do check-in' }, h('i', { style: `width:${pct}%` })));
   }
 
+  // Ilustração da etapa (decorativa: o texto da tela já diz tudo). Vem de js/ilustracoes.js; se faltar, a tela segue sem ela.
+  function cena(nome, alt) {
+    const svg = (window.CSI_CENAS || {})[nome];
+    if (!svg) return null;
+    const el = h('div', { class: 'ck-cena' + (nome === 'pronto' ? ' verde' : ''), role: 'img', 'aria-label': alt });
+    el.innerHTML = svg;
+    return el;
+  }
+
   function rodape(...bts) { return h('div', { class: 'ck-rodape' }, h('div', { class: 'lin' }, ...bts)); }
   const erroEl = () => h('p', { class: 'ck-erro', role: 'alert' }, E.erro || '');
 
+  // ---------- cena 3D opcional (js/cena3d.js, carregada sob demanda) ----------
+  // Só quando o aparelho e a rede aguentam e a pessoa não pediu menos movimento. Se algo falhar, fica a ilustração leve.
+  function podeCena3d() {
+    try {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+      const c = navigator.connection || {};
+      if (c.saveData || /(^|-)2g$/.test(c.effectiveType || '')) return false;
+      if (navigator.deviceMemory && navigator.deviceMemory < 2) return false;
+      const cv = document.createElement('canvas');
+      return !!(cv.getContext('webgl2') || cv.getContext('webgl'));
+    } catch (e) { return false; }
+  }
+  async function montarCena3d() {
+    const alvo = raiz.querySelector('.ck-cena.verde');
+    if (!alvo || !podeCena3d()) return;
+    const etapa = E.etapa;
+    try {
+      const mod = await import('./cena3d.js?v=' + VERSAO);
+      if (E.etapa !== etapa || !alvo.isConnected) return;
+      E.fim3d = mod.iniciar(alvo);
+    } catch (e) { /* segue com a ilustração leve */ }
+  }
+
   function desenhar() {
+    if (E.fim3d) { E.fim3d(); E.fim3d = null; }
     const corpo = h('main', { class: 'ck-corpo', id: 'corpo' });
     const telas = { inicio: telaInicio, identificacao: telaIdentificacao, quem: telaQuem, marcacoes: telaMarcacoes, conferir: telaConferir, corrigir: telaCorrigir, confirmar: telaConfirmar, pronto: telaPronto };
     const { conteudo, botoes } = telas[E.etapa]();
@@ -127,11 +160,12 @@
     const t = corpo.querySelector('h1');
     if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); }
     window.scrollTo(0, 0);
+    if (E.etapa === 'pronto') montarCena3d();
   }
 
   function telaInicio() {
     return {
-      conteudo: [h('div', { class: 'ck-hero' },
+      conteudo: [h('img', { class: 'ck-foto', src: 'img/marca/fachada-csi2-site.jpg', alt: 'Fachada da CSI - Clínica de Saúde e Imagem', width: 900, height: 621 }), h('div', { class: 'ck-hero' },
         h('img', { src: 'img/logo-csi.svg', alt: 'CSI - Clínica de Saúde e Imagem', width: 180, height: 60 }),
         h('h1', {}, 'Faça seu check-in'),
         h('p', { class: 'sub' }, 'Avise que você chegou e confira seus dados. Leva menos de 2 minutos.'),
@@ -140,6 +174,8 @@
           h('li', {}, h('span', { class: 'n' }, '2'), 'Veja suas marcações de hoje'),
           h('li', {}, h('span', { class: 'n' }, '3'), 'Confira e, se precisar, corrija seu cadastro'),
           h('li', {}, h('span', { class: 'n' }, '4'), 'Pronto: aguarde ser chamado')),
+        h('div', { class: 'ck-marca' }, h('img', { src: 'img/marca/logo-desenvoar.jpg', alt: 'Desenvoar - Núcleo Pediátrico', width: 640, height: 433 }),
+          h('p', {}, 'Pediatria: atendimento do ', h('b', {}, 'Núcleo Pediátrico Desenvoar'), ', dentro da CSI.')),
         h('p', { class: 'ck-info' }, 'Seus dados são usados só para o seu atendimento na CSI e não ficam guardados neste aparelho.'))],
       botoes: rodape(h('button', { class: 'ck-bt', type: 'button', onclick: () => ir('identificacao') }, 'Começar')),
     };
@@ -164,7 +200,7 @@
       campoTexto({ id: 'nasc', rotulo: 'Data de nascimento', inputmode: 'numeric', placeholder: 'DD/MM/AAAA', mascara: 'data', valor: E.nascDigitado || '' }),
       erroEl());
     return {
-      conteudo: [h('h1', {}, 'Quem está chegando?'),
+      conteudo: [cena('identificacao', 'Desenho de um documento e de um celular'), h('h1', {}, 'Quem está chegando?'),
         h('p', { class: 'sub' }, 'Digite o CPF e a data de nascimento de quem vai ser atendido.'),
         API.modo === 'simulada' ? h('p', { class: 'ck-aviso' }, API.dica) : null,
         form],
@@ -177,7 +213,10 @@
   async function identificar(form) {
     if (E.ocupado) return;
     E.cpfDigitado = form.cpf.value; E.nascDigitado = form.nasc.value;
-    const cpf = dig(form.cpf.value), nasc = dataIso(form.nasc.value);
+    // Só no protótipo (integração simulada): campos vazios = usa o paciente de teste, para seguir sem digitar.
+    const vazio = !dig(form.cpf.value) && !dig(form.nasc.value);
+    const usaTeste = vazio && API.modo === 'simulada' && API.teste;
+    const cpf = usaTeste ? API.teste.cpf : dig(form.cpf.value), nasc = usaTeste ? API.teste.nascimento : dataIso(form.nasc.value);
     if (!ehCpf(cpf)) { E.erro = 'Confira o CPF: algum número está errado.'; return desenhar(); }
     if (!nasc) { E.erro = 'Digite a data de nascimento assim: 20/05/1990.'; return desenhar(); }
     E.ocupado = true; E.erro = ''; desenhar();
@@ -248,7 +287,7 @@
       }, h('span', { class: 'ic', 'aria-hidden': 'true' }, '🩺'), h('span', { class: 'tx' }, h('b', {}, `${m.hora} · ${m.procedimento}`), h('small', {}, `${m.profissional} · ${m.unidade}`), h('small', {}, 'Marcação nº ', h('span', { class: 'ck-num' }, String(m.id)))))))
       : h('p', { class: 'ck-aviso' }, 'Não achamos marcação para hoje. Você pode conferir seus dados mesmo assim; depois, procure a recepção.');
     return {
-      conteudo: [h('h1', {}, `Olá, ${primeiroNome()}!`), h('p', { class: 'sub' }, 'Estas são as suas marcações de hoje. Toque para tirar alguma do check-in.'), lista],
+      conteudo: [cena('marcacoes', 'Desenho de um calendário com dois itens marcados'), h('h1', {}, `Olá, ${primeiroNome()}!`), h('p', { class: 'sub' }, 'Estas são as suas marcações de hoje. Toque para tirar alguma do check-in.'), lista],
       botoes: rodape(E.filhos.length ? h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('quem') }, 'Trocar paciente') : h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Não sou eu'), h('button', { class: 'ck-bt', type: 'button', onclick: () => ir('conferir') }, 'Continuar')),
     };
   }
@@ -268,7 +307,7 @@
   function telaConferir() {
     const n = Object.keys(alteracoes()).length;
     return {
-      conteudo: [h('h1', {}, 'Confira seus dados'),
+      conteudo: [cena('conferir', 'Desenho de uma pilha de cartões de cadastro com um visto'), h('h1', {}, 'Confira seus dados'),
         h('p', { class: 'sub' }, 'É assim que seu cadastro está na clínica. Se algo estiver errado ou faltando, toque em Corrigir.'),
         ...GRUPOS.map((G) => h('section', { class: 'ck-card', 'aria-labelledby': 'g-' + G.id },
           h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, G.ic), h('h2', { id: 'g-' + G.id }, G.titulo),
@@ -307,7 +346,7 @@
     });
     const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarGrupo(G, form); } }, h('div', { class: 'ck-grade' }, campos));
     return {
-      conteudo: [h('h1', {}, G.titulo), h('p', { class: 'sub' }, 'Corrija o que estiver errado. A mudança só vai para o sistema da clínica quando você confirmar no fim.'), form],
+      conteudo: [cena('corrigir', 'Desenho de um campo de texto sendo editado com um lápis'), h('h1', {}, G.titulo), h('p', { class: 'sub' }, 'Corrija o que estiver errado. A mudança só vai para o sistema da clínica quando você confirmar no fim.'), form],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => { E.form = null; E.errosForm = null; ir('conferir'); } }, 'Cancelar'),
         h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarGrupo(G, form) }, 'Salvar')),
     };
@@ -345,7 +384,7 @@
     const aceite = h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', checked: E.aceite, onchange: (ev) => { E.aceite = ev.target.checked; desenhar(); } }),
       h('span', {}, 'Confirmo que sou o paciente (ou o responsável por ele) e que os dados estão corretos.'));
     return {
-      conteudo: [h('h1', {}, 'Confirmar'), h('p', { class: 'sub' }, 'Confira o resumo antes de enviar.'), resumo, marc, aceite, erroEl()],
+      conteudo: [cena('confirmar', 'Desenho de um cartão antigo e um cartão novo, com uma seta entre eles'), h('h1', {}, 'Confirmar'), h('p', { class: 'sub' }, 'Confira o resumo antes de enviar.'), resumo, marc, aceite, erroEl()],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('conferir') }, 'Voltar'),
         h('button', { class: 'ck-bt verde', type: 'button', disabled: !E.aceite || E.ocupado, onclick: confirmar }, E.ocupado ? 'Enviando…' : 'Confirmar check-in')),
     };
@@ -375,8 +414,9 @@
       : 'Falta um passo: procure a recepção e diga que você chegou.';
     return {
       conteudo: [
+        tudoOk ? cena('pronto', 'Desenho de um selo verde de confirmação com confete') : null,
         h('div', { class: 'ck-status ' + (tudoOk ? 'ok' : 'pre'), role: 'status' },
-          h('div', { class: 'grande', 'aria-hidden': 'true' }, tudoOk ? '✅' : '⚠️'),
+          tudoOk && window.CSI_CENAS ? null : h('div', { class: 'grande', 'aria-hidden': 'true' }, tudoOk ? '✅' : '⚠️'),
           h('h1', {}, titulo),
           h('p', {}, msg)),
         okCheckin.length ? h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('h2', {}, 'Suas marcações')),

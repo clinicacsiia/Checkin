@@ -62,7 +62,9 @@
   window.CSI_CHECKIN_INTEGRACAO = {
     modo: 'simulada',
     async estado() { return { modo: 'sim', grava: 'direto', faz_checkin: 'sim' }; },
-    dica: 'Teste: CPF 529.982.247-25 e nascimento 20/05/1990. Outro CPF válido = "não encontrado".',
+    // Só no protótipo: com os campos vazios, a tela usa estes dados fictícios para o teste seguir sem digitar. Na integração real não existe.
+    teste: TESTE,
+    dica: 'Protótipo: pode tocar em Continuar sem digitar nada. Ou use CPF 529.982.247-25 e nascimento 20/05/1990 (outro CPF válido = "não encontrado").',
 
     async identificar({ cpf, nascimento }) {
       await esperar(600);
