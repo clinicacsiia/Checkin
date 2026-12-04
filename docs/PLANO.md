@@ -44,7 +44,7 @@ Supabase (projeto do webchat, nrvuynjwcgwpjdptkiay)
 |---|---|---|
 | **0. Provas na API** | Teste do `PUT /paciente` campo a campo (com leitura de volta), formato real de `GET /paciente` (convênio, matrícula, validade), `POST /checkin` no dia, e se o id do voucher = número da marcação do relatório | **Dono:** um paciente de teste que autorize e uma marcação de hoje com a recepção avisada |
 | **1. Protótipo visual** ✅ | Telas navegáveis com dados fictícios, sem rede (este commit) | — |
-| 2. Leitura real | Identificação + cadastro lido do Klingo na tela. **Nada é gravado** | Fase 0 (formato do `GET /paciente`) |
+| 2. Leitura real ✅ | Identificação + cadastro lido do Klingo na tela. **Nada é gravado.** Banco e Edge Function `checkin-klingo` publicados em 04/12/2026, desligados (`checkin_ligado = nao`); tela com `?modo=real` | Para ligar: o dono escolhe o paciente de teste. O formato real de `GET /paciente` (convênio, matrícula) ainda é a provar |
 | 3. Gravação com aprovação | A correção vai para uma fila da recepção no painel do webchat; a atendente aprova e o sistema grava no Klingo | Fase 0 (quais campos gravam) |
 | 4. Check-in pela API | `POST /checkin` das marcações de hoje | Fase 0 (`POST /checkin` provado) |
 | 5. Abrir ao público | `checkin_grava_klingo = direto` para os campos provados, medindo erros por 2 semanas | Fases 3 e 4 estáveis |
