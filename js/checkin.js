@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261204g';
+  const VERSAO = '20261204i';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------

@@ -36,8 +36,8 @@
     endereco: { cep: '40000000', endereco: 'Rua de Teste', numero: '', complemento: '', bairro: 'Centro', cidade: 'Salvador', uf: 'BA' },
     convenio: { operadora: 'OPERADORA DE TESTE', plano: 'PLANO BRONZE', matricula: '0000000000', validade: '2026-01-31' },
   };
-  // Simula o caso documentado no webchat: a API aceita o nome da mãe, mas o Klingo não grava (vira pendência para a recepção).
-  const KLINGO_NAO_GRAVA = new Set(['pessoais.mae']);
+  // Simula o caso documentado no webchat: a API aceita o RG, mas o Klingo não grava (vira pendência para a recepção).
+  const KLINGO_NAO_GRAVA = new Set(['pessoais.rg']);
 
   // Responsável com dois filhos fictícios: f1 tem cadastro; f2 "não existe no Klingo" (testa a mensagem de criança sem cadastro).
   const filhoCad = (nome, nasc, sexo) => ({ pessoais: { nome, cpf: '', nascimento: nasc, sexo, mae: 'PACIENTE DE TESTE DA SILVA', rg: '' }, contato: { celular: '71900000000', telefone: '', email: '' },

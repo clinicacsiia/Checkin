@@ -89,10 +89,11 @@ try {
   await foto('5-corrigir');
   await page.getByRole('button', { name: 'Salvar' }).click();
 
-  // corrigir nome da mãe (a simulação faz o Klingo "não gravar")
+  // nome da mãe é só da recepção; RG: a simulação faz o Klingo "não gravar"
   await page.getByRole('button', { name: 'Corrigir Dados pessoais' }).click();
   assert.equal(await page.locator('#f-cpf').getAttribute('readonly'), '');
-  await page.fill('#f-mae', 'mãe de teste');
+  assert.equal(await page.locator('#f-mae').getAttribute('readonly'), null, 'nome da mãe é editável');
+  await page.fill('#f-rg', '1234567');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await page.getByText('2 alterações para enviar').waitFor();
 
@@ -105,7 +106,7 @@ try {
 
   await page.getByRole('heading', { name: 'Chegada registrada' }).waitFor();
   assert.match(await page.locator('main').innerText(), /Atualizado no cadastro: Celular/);
-  assert.match(await page.locator('main').innerText(), /recepção vai conferir com você: Nome da mãe/);
+  assert.match(await page.locator('main').innerText(), /recepção vai conferir com você: RG/);
   assert.doesNotMatch(await page.locator('main').innerText(), /\bnull\b/);
   await foto('7-pronto');
 
