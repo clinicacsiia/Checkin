@@ -92,7 +92,7 @@ try {
   // nome da mãe é só da recepção; RG: a simulação faz o Klingo "não gravar"
   await page.getByRole('button', { name: 'Corrigir Dados pessoais' }).click();
   assert.equal(await page.locator('#f-cpf').getAttribute('readonly'), '');
-  assert.equal(await page.locator('#f-mae').getAttribute('readonly'), '');
+  assert.equal(await page.locator('#f-mae').getAttribute('readonly'), null, 'nome da mãe é editável');
   await page.fill('#f-rg', '1234567');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await page.getByText('2 alterações para enviar').waitFor();
