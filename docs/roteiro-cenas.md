@@ -48,6 +48,6 @@ Formato 1080x1920 (9:16), 30 fps. Abertura-gancho de marca e encerramento com a 
 - Toda mudança de tela troca `VERSAO` em `js/checkin.js` e o `?v=` no `index.html`.
 
 ## 5. Próximos passos sugeridos
-1. Primeira cena 3D de verdade: **"Chegada registrada"** (a mais simples e a mais bonita), com carregamento sob demanda e fallback no SVG de hoje.
+1. ~~Primeira cena 3D: "Chegada registrada"~~ **feita em 04/12/2026** (`js/cena3d.fonte.js` → `js/cena3d.js` por `tools/gerar-cena3d.sh`; three.js 0.187 embutido só com o que a cena usa, ~137 KB comprimido; carrega sob demanda; sem 3D com "reduzir movimento", economia de dados, rede 2G ou aparelho fraco; o desenho SVG fica como alternativa).
 2. Renderizar o vídeo 1 com a skill de vídeo 3D, para ver o estilo de movimento antes de fazer o resto.
 3. Se aprovado, as outras 7 cenas e os vídeos 2 a 5.

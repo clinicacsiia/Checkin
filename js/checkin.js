@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261204c';
+  const VERSAO = '20261204d';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -126,7 +126,31 @@
   function rodape(...bts) { return h('div', { class: 'ck-rodape' }, h('div', { class: 'lin' }, ...bts)); }
   const erroEl = () => h('p', { class: 'ck-erro', role: 'alert' }, E.erro || '');
 
+  // ---------- cena 3D opcional (js/cena3d.js, carregada sob demanda) ----------
+  // Só quando o aparelho e a rede aguentam e a pessoa não pediu menos movimento. Se algo falhar, fica a ilustração leve.
+  function podeCena3d() {
+    try {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+      const c = navigator.connection || {};
+      if (c.saveData || /(^|-)2g$/.test(c.effectiveType || '')) return false;
+      if (navigator.deviceMemory && navigator.deviceMemory < 2) return false;
+      const cv = document.createElement('canvas');
+      return !!(cv.getContext('webgl2') || cv.getContext('webgl'));
+    } catch (e) { return false; }
+  }
+  async function montarCena3d() {
+    const alvo = raiz.querySelector('.ck-cena.verde');
+    if (!alvo || !podeCena3d()) return;
+    const etapa = E.etapa;
+    try {
+      const mod = await import('./cena3d.js?v=' + VERSAO);
+      if (E.etapa !== etapa || !alvo.isConnected) return;
+      E.fim3d = mod.iniciar(alvo);
+    } catch (e) { /* segue com a ilustração leve */ }
+  }
+
   function desenhar() {
+    if (E.fim3d) { E.fim3d(); E.fim3d = null; }
     const corpo = h('main', { class: 'ck-corpo', id: 'corpo' });
     const telas = { inicio: telaInicio, identificacao: telaIdentificacao, marcacoes: telaMarcacoes, conferir: telaConferir, corrigir: telaCorrigir, confirmar: telaConfirmar, pronto: telaPronto };
     const { conteudo, botoes } = telas[E.etapa]();
@@ -135,6 +159,7 @@
     const t = corpo.querySelector('h1');
     if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); }
     window.scrollTo(0, 0);
+    if (E.etapa === 'pronto') montarCena3d();
   }
 
   function telaInicio() {

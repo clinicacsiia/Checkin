@@ -101,3 +101,7 @@
 .ck-marca img { width: 38%; max-width: 150px; height: auto; flex: none; border-radius: 10px; }
 .ck-marca p { margin: 0; font-size: 15px; line-height: 1.4; color: var(--csi-text-main); }
 @media (max-height: 640px) { .ck-foto { display: none; } }
+
+/* Cena 3D da chegada: o desenho SVG fica por baixo e some quando o canvas entra */
+.ck-cena.verde { max-width: 380px; margin-left: auto; margin-right: auto; }
+.ck-cena.com3d > svg { visibility: hidden; }
