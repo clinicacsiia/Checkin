@@ -2,13 +2,14 @@
  * FLUXOGRAMA: entrada (toques e digitação do paciente) -> validação (formato: CPF, datas, celular, CEP, e-mail)
  *   -> lógica (etapas: início > identificação > marcações > conferir > corrigir > confirmar > pronto; só a TELA, sem regra de negócio)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; ver o contrato em js/integracao-simulada.js)
+ * Versão 2.0 — 04/12/2026 / Mudança: etapa "Quem vai ser atendido?" (responsável + filhos), mensagens conforme o que está ligado no servidor e tela final sem "pronto" falso.
  * Versão 1.0 — 03/12/2026 / Mudança: primeira versão (protótipo visual).
  *
  * Nada é guardado no aparelho (nem localStorage): ao recarregar, começa do zero. O cadastro fica só na memória desta página.
  */
 (function () {
   'use strict';
-  const VERSAO = '20261204e';
+  const VERSAO = '20261204f';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -85,11 +86,11 @@
   const exibir = (C, v) => (v ? (mostrar[C.tipo] ? mostrar[C.tipo](v) : v) : '');
 
   // ---------- estado ----------
-  const E = { etapa: 'inicio', sessao: null, marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '' };
+  const E = { etapa: 'inicio', sessao: null, filhos: [], opcoes: { modo: 'nao', grava: 'nao', faz_checkin: 'nao' }, marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '' };
   const raiz = document.getElementById('app');
 
   const ETAPAS = ['identificacao', 'marcacoes', 'conferir', 'confirmar', 'pronto'];
-  const NOMES = { identificacao: 'Identificação', marcacoes: 'Marcações de hoje', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
+  const NOMES = { identificacao: 'Identificação', quem: 'Quem vai ser atendido', marcacoes: 'Marcações de hoje', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
 
   function ir(etapa) { E.etapa = etapa; E.erro = ''; desenhar(); }
 
@@ -105,7 +106,7 @@
 
   // ---------- desenho ----------
   function progresso() {
-    const etapa = E.etapa === 'corrigir' ? 'conferir' : E.etapa;
+    const etapa = E.etapa === 'corrigir' ? 'conferir' : E.etapa === 'quem' ? 'identificacao' : E.etapa;
     const i = ETAPAS.indexOf(etapa);
     if (i < 0) return null;
     const pct = Math.round(((i + 1) / ETAPAS.length) * 100);
@@ -152,7 +153,7 @@
   function desenhar() {
     if (E.fim3d) { E.fim3d(); E.fim3d = null; }
     const corpo = h('main', { class: 'ck-corpo', id: 'corpo' });
-    const telas = { inicio: telaInicio, identificacao: telaIdentificacao, marcacoes: telaMarcacoes, conferir: telaConferir, corrigir: telaCorrigir, confirmar: telaConfirmar, pronto: telaPronto };
+    const telas = { inicio: telaInicio, identificacao: telaIdentificacao, quem: telaQuem, marcacoes: telaMarcacoes, conferir: telaConferir, corrigir: telaCorrigir, confirmar: telaConfirmar, pronto: telaPronto };
     const { conteudo, botoes } = telas[E.etapa]();
     corpo.append(...conteudo.filter(Boolean));
     raiz.replaceChildren(...[progresso(), corpo, botoes].filter(Boolean));
@@ -224,17 +225,55 @@
       if (!r.ok) {
         E.ocupado = false;
         // 'divergente' e 'nao_encontrado' recebem a MESMA mensagem: não revelar quem tem cadastro.
-        E.erro = { bloqueado: 'Muitas tentativas. Procure a recepção.', pre_cadastro: 'Seu cadastro ainda está incompleto no sistema. Procure a recepção.', erro: 'O sistema da clínica não respondeu. Tente de novo ou procure a recepção.' }[r.motivo]
+        E.erro = { bloqueado: 'Muitas tentativas. Procure a recepção.', desligado: 'O check-in pelo celular ainda não está disponível. Procure a recepção.', pre_cadastro: 'Seu cadastro ainda está incompleto no sistema. Procure a recepção.', erro: 'O sistema da clínica não respondeu. Tente de novo ou procure a recepção.' }[r.motivo]
           || 'Não encontramos esse CPF com essa data de nascimento. Confira os dados ou procure a recepção.';
         return desenhar();
       }
       E.sessao = r.sessao;
-      const [marc, cad] = await Promise.all([API.marcacoesDeHoje(E.sessao), API.lerCadastro(E.sessao)]);
-      E.marcacoes = marc.filter((m) => m.status === 'agendado');
-      E.escolhidas = new Set(E.marcacoes.map((m) => m.id));
-      E.original = cad; E.atual = JSON.parse(JSON.stringify(cad));
-      E.ocupado = false;
-      ir('marcacoes');
+      E.filhos = API.filhos ? await API.filhos(E.sessao).catch(() => []) : [];
+      if (E.filhos.length) { E.ocupado = false; return ir('quem'); }   // responsável com filhos: pergunta quem vai ser atendido
+      await carregar();
+    } catch (e) {
+      E.ocupado = false; E.erro = 'O sistema da clínica não respondeu. Tente de novo ou procure a recepção.'; desenhar();
+    }
+  }
+
+  // Lê marcações e cadastro de QUEM está em atendimento (o próprio ou o filho escolhido) e segue para as marcações.
+  async function carregar() {
+    const [marc, cad] = await Promise.all([API.marcacoesDeHoje(E.sessao), API.lerCadastro(E.sessao)]);
+    E.marcacoes = marc.filter((m) => m.status === 'agendado');
+    E.escolhidas = new Set(E.marcacoes.map((m) => m.id));
+    E.original = cad; E.atual = JSON.parse(JSON.stringify(cad)); E.aceite = false;
+    E.ocupado = false;
+    ir('marcacoes');
+  }
+
+  function telaQuem() {
+    const opcao = (ic, titulo, sub, id) => h('button', { class: 'ck-op', type: 'button', disabled: E.ocupado, onclick: () => escolherPaciente(id) },
+      h('span', { class: 'ic', 'aria-hidden': 'true' }, ic), h('span', { class: 'tx' }, h('b', {}, titulo), h('small', {}, sub)));
+    const nome = (n) => (n ? n.charAt(0) + n.slice(1).toLowerCase() : '');
+    return {
+      conteudo: [h('h1', {}, 'Quem vai ser atendido?'), h('p', { class: 'sub' }, 'Escolha o paciente. Dá para fazer o check-in de um de cada vez.'),
+        h('div', { class: 'ck-lista', role: 'group', 'aria-label': 'Pacientes' },
+          opcao('🙋', 'Eu mesmo(a)', 'O meu próprio atendimento', null),
+          E.filhos.map((f) => opcao('🧒', nome(f.nome), f.nascimento ? 'Nascido(a) em ' + dataBr(f.nascimento) : 'Filho(a)', f.id))),
+        erroEl()],
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Não sou eu')),
+    };
+  }
+
+  async function escolherPaciente(id) {
+    if (E.ocupado) return;
+    E.ocupado = true; E.erro = ''; desenhar();
+    try {
+      const r = await API.escolher(E.sessao, id);
+      if (!r.ok) {
+        E.ocupado = false;
+        E.erro = { filho_sem_cadastro: 'Não encontramos o cadastro dessa criança no sistema. Procure a recepção.', expirada: 'Passou muito tempo e a sessão terminou. Comece de novo.', sessao: 'A sessão terminou. Comece de novo.' }[r.motivo]
+          || 'Não conseguimos abrir esse cadastro. Tente de novo ou procure a recepção.';
+        return desenhar();
+      }
+      await carregar();
     } catch (e) {
       E.ocupado = false; E.erro = 'O sistema da clínica não respondeu. Tente de novo ou procure a recepção.'; desenhar();
     }
@@ -249,7 +288,7 @@
       : h('p', { class: 'ck-aviso' }, 'Não achamos marcação para hoje. Você pode conferir seus dados mesmo assim; depois, procure a recepção.');
     return {
       conteudo: [cena('marcacoes', 'Desenho de um calendário com dois itens marcados'), h('h1', {}, `Olá, ${primeiroNome()}!`), h('p', { class: 'sub' }, 'Estas são as suas marcações de hoje. Toque para tirar alguma do check-in.'), lista],
-      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Não sou eu'), h('button', { class: 'ck-bt', type: 'button', onclick: () => ir('conferir') }, 'Continuar')),
+      botoes: rodape(E.filhos.length ? h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('quem') }, 'Trocar paciente') : h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Não sou eu'), h('button', { class: 'ck-bt', type: 'button', onclick: () => ir('conferir') }, 'Continuar')),
     };
   }
   const primeiroNome = () => { const n = (E.original?.pessoais?.nome || '').split(' ')[0] || ''; return n.charAt(0) + n.slice(1).toLowerCase(); };
@@ -339,6 +378,8 @@
           return h('tr', {}, h('td', {}, C.rotulo), h('td', {}, h('span', { class: 'ck-antes' }, exibir(C, antes) || '(vazio)'), a[k] ? h('b', {}, exibir(C, a[k])) : h('span', { class: 'vazio' }, '(apagar)'))); }))))
       : h('p', { class: 'ck-info' }, 'Nenhuma mudança no cadastro.');
     const marc = h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, '🩺'), h('h2', {}, 'Check-in')),
+      Object.keys(a).length && E.opcoes.grava !== 'direto' ? h('p', { class: 'ck-aviso' }, 'Suas correções não vão direto para o sistema: a recepção confere e atualiza com você.') : null,
+      E.escolhidas.size && E.opcoes.faz_checkin !== 'sim' ? h('p', { class: 'ck-aviso' }, 'A recepção registra a sua chegada: depois de confirmar, avise que você chegou.') : null,
       E.escolhidas.size ? h('p', { class: 'ck-info' }, `${E.escolhidas.size} ${E.escolhidas.size === 1 ? 'marcação' : 'marcações'} de hoje.`) : h('p', { class: 'ck-info' }, 'Nenhuma marcação escolhida.'));
     const aceite = h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', checked: E.aceite, onchange: (ev) => { E.aceite = ev.target.checked; desenhar(); } }),
       h('span', {}, 'Confirmo que sou o paciente (ou o responsável por ele) e que os dados estão corretos.'));
@@ -353,7 +394,7 @@
     if (E.ocupado || !E.aceite) return;
     E.ocupado = true; desenhar();
     try {
-      E.resultado = await API.confirmar(E.sessao, { alteracoes: alteracoes(), marcacoes: [...E.escolhidas] });
+      E.resultado = await API.confirmar(E.sessao, { alteracoes: alteracoes(), marcacoes: [...E.escolhidas], manter: E.filhos.length > 0 });
       E.ocupado = false; ir('pronto');
     } catch (e) {
       E.ocupado = false; E.erro = 'Não conseguimos enviar. Tente de novo ou procure a recepção.'; desenhar();
@@ -364,32 +405,45 @@
     const r = E.resultado || { gravados: [], pendentes: [], checkin: [] };
     const okCheckin = r.checkin.filter((c) => c.ok).map((c) => c.id);
     const falhou = r.checkin.filter((c) => !c.ok).map((c) => c.id);
-    const tudoOk = !r.pendentes.length && !falhou.length;
+    // "Pronto" só quando a chegada foi REGISTRADA e nada ficou para a recepção.
+    const tudoOk = okCheckin.length > 0 && !r.pendentes.length && !falhou.length;
     const nomeCampo = (k) => campoDe(k).C?.rotulo || k;
+    const titulo = okCheckin.length ? 'Chegada registrada' : r.gravados.length ? 'Dados atualizados' : 'Dados conferidos';
+    const msg = tudoOk ? 'Aguarde: você será chamado pelo nome.'
+      : okCheckin.length ? 'Quase tudo certo. Passe na recepção para terminar.'
+      : 'Falta um passo: procure a recepção e diga que você chegou.';
     return {
       conteudo: [
         tudoOk ? cena('pronto', 'Desenho de um selo verde de confirmação com confete') : null,
         h('div', { class: 'ck-status ' + (tudoOk ? 'ok' : 'pre'), role: 'status' },
           tudoOk && window.CSI_CENAS ? null : h('div', { class: 'grande', 'aria-hidden': 'true' }, tudoOk ? '✅' : '⚠️'),
-          h('h1', {}, okCheckin.length ? 'Chegada registrada' : 'Dados enviados'),
-          h('p', {}, tudoOk ? 'Aguarde: você será chamado pelo nome.' : 'Quase tudo certo. Passe na recepção para terminar.')),
+          h('h1', {}, titulo),
+          h('p', {}, msg)),
         okCheckin.length ? h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('h2', {}, 'Suas marcações')),
           ...E.marcacoes.filter((m) => okCheckin.includes(m.id)).map((m) => h('p', { class: 'ck-info' }, h('span', { class: 'ck-num' }, String(m.id)), ` · ${m.hora} · ${m.procedimento} `, h('span', { class: 'ck-badge ok' }, 'chegada registrada')))) : null,
         r.gravados.length ? h('p', { class: 'ck-info' }, '✓ Atualizado no cadastro: ' + r.gravados.map(nomeCampo).join(', ') + '.') : null,
         r.pendentes.length ? h('p', { class: 'ck-aviso' }, 'A recepção vai conferir com você: ' + r.pendentes.map(nomeCampo).join(', ') + '.') : null,
-        falhou.length ? h('p', { class: 'ck-aviso' }, 'Não conseguimos registrar a chegada da marcação ' + falhou.join(', ') + '. Mostre este número na recepção.') : null],
-      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Concluir')),
+        falhou.length ? h('p', { class: 'ck-aviso' }, (r.checkin_desligado ? 'Diga na recepção o número da marcação: ' : 'Não conseguimos registrar a chegada. Diga na recepção o número da marcação: ') + falhou.join(', ') + '.') : null],
+      botoes: rodape(
+        E.filhos.length ? h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('quem') }, 'Atender outro filho') : null,
+        h('button', { class: 'ck-bt', type: 'button', onclick: recomecar }, 'Concluir')),
     };
   }
 
   function recomecar() {
-    Object.assign(E, { etapa: 'inicio', sessao: null, marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null });
+    Object.assign(E, { etapa: 'inicio', sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null });
     desenhar();
   }
 
   if (!API) { raiz.textContent = 'Integração não carregada.'; return; }
   document.documentElement.dataset.versao = VERSAO;
   const faixa = document.getElementById('faixaTeste');
-  if (faixa) { faixa.hidden = API.modo !== 'simulada'; faixa.textContent = `AMBIENTE DE TESTE · dados fictícios · v${VERSAO}`; }
+  const faixaTexto = () => (API.modo === 'simulada' ? `AMBIENTE DE TESTE · dados fictícios · v${VERSAO}` : `AMBIENTE DE TESTE · integração real em teste · v${VERSAO}`);
+  // A faixa laranja fica visível enquanto a integração for simulada OU o servidor ainda não estiver em "sim" (falha para o lado visível).
+  if (faixa) { faixa.hidden = false; faixa.textContent = faixaTexto(); }
+  if (API.estado) API.estado().then((o) => {
+    E.opcoes = Object.assign(E.opcoes, o || {});
+    if (faixa && API.modo !== 'simulada') faixa.hidden = E.opcoes.modo === 'sim';
+  }).catch(() => {});
   desenhar();
 })();

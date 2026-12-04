@@ -33,7 +33,7 @@ const foto = (n) => page.screenshot({ path: path.join(saida, n + '.png'), fullPa
 const titulo = () => page.locator('h1').first().innerText();
 
 try {
-  await page.goto(base + 'index.html');
+  await page.goto(base + 'index.html?modo=simulado');
   assert.match(await titulo(), /check-in/i);
   assert.ok(await page.locator('#faixaTeste').isVisible(), 'faixa de teste visível');
   await foto('1-inicio');
@@ -60,6 +60,12 @@ try {
   await page.type('#f-nasc', '20051990');
   await foto('2-identificacao');
   await page.getByRole('button', { name: 'Continuar' }).click();
+  // responsável com filhos: pergunta quem vai ser atendido (antes de qualquer dado)
+  await page.getByRole('heading', { name: 'Quem vai ser atendido?' }).waitFor();
+  assert.match(await page.locator('main').innerText(), /Filha/);
+  assert.doesNotMatch(await page.locator('main').innerText(), /Silva|\d{3}\.\d{3}/, 'só o primeiro nome da criança, nada de CPF');
+  await foto('2b-quem');
+  await page.getByRole('button', { name: /Eu mesmo/ }).click();
   await page.getByText('Estas são as suas marcações').waitFor();
   assert.equal(await page.locator('.ck-op[aria-checked="true"]').count(), 2);
   await foto('3-marcacoes');
@@ -103,12 +109,25 @@ try {
   assert.doesNotMatch(await page.locator('main').innerText(), /\bnull\b/);
   await foto('7-pronto');
 
-  await page.getByRole('button', { name: 'Concluir' }).click();
+  // outro filho na mesma sessão: criança com cadastro e criança sem cadastro no sistema
+  await page.getByRole('button', { name: 'Atender outro filho' }).click();
+  await page.getByRole('heading', { name: 'Quem vai ser atendido?' }).waitFor();
+  await page.getByRole('button', { name: /Filho\b/ }).click();
+  await page.getByText('Não encontramos o cadastro dessa criança').waitFor();
+  await page.getByRole('button', { name: /Filha/ }).click();
+  await page.getByText('Estas são as suas marcações').waitFor();
+  assert.match(await page.locator('main').innerText(), /Olá, Filha!/);
+  assert.match(await page.locator('main').innerText(), /CONSULTA PEDIÁTRICA/);
+  await foto('8-filha');
+  await page.getByRole('button', { name: 'Trocar paciente' }).click();
+  await page.getByRole('heading', { name: 'Quem vai ser atendido?' }).waitFor();
+  await page.getByRole('button', { name: 'Não sou eu' }).click();
   assert.match(await titulo(), /Faça seu check-in/);
 
   // Caminho sem pendências: tela verde com a cena 3D (WebGL por software no teste)
   await page.getByRole('button', { name: 'Começar' }).click();
   await page.getByRole('button', { name: 'Continuar' }).click();          // protótipo: vazio usa o paciente de teste
+  await page.getByRole('button', { name: /Eu mesmo/ }).click();
   await page.getByText('Olá,').waitFor();
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: 'Está tudo certo' }).click();
@@ -127,6 +146,7 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByRole('button', { name: 'Começar' }).click();
   await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: /Eu mesmo/ }).click();
   await page.getByText('Olá,').waitFor();
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: 'Está tudo certo' }).click();
