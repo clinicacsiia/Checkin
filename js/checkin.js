@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261203a';
+  const VERSAO = '20261204a';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -185,7 +185,7 @@
       if (!r.ok) {
         E.ocupado = false;
         // 'divergente' e 'nao_encontrado' recebem a MESMA mensagem: não revelar quem tem cadastro.
-        E.erro = { bloqueado: 'Muitas tentativas. Procure a recepção.', pre_cadastro: 'Seu cadastro ainda está incompleto no sistema. Procure a recepção.', erro: 'O sistema da clínica não respondeu. Tente de novo ou procure a recepção.' }[r.motivo]
+        E.erro = { bloqueado: 'Muitas tentativas. Procure a recepção.', desligado: 'O check-in pelo celular ainda não está disponível. Procure a recepção.', pre_cadastro: 'Seu cadastro ainda está incompleto no sistema. Procure a recepção.', erro: 'O sistema da clínica não respondeu. Tente de novo ou procure a recepção.' }[r.motivo]
           || 'Não encontramos esse CPF com essa data de nascimento. Confira os dados ou procure a recepção.';
         return desenhar();
       }
@@ -300,6 +300,7 @@
           return h('tr', {}, h('td', {}, C.rotulo), h('td', {}, h('span', { class: 'ck-antes' }, exibir(C, antes) || '(vazio)'), a[k] ? h('b', {}, exibir(C, a[k])) : h('span', { class: 'vazio' }, '(apagar)'))); }))))
       : h('p', { class: 'ck-info' }, 'Nenhuma mudança no cadastro.');
     const marc = h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, '🩺'), h('h2', {}, 'Check-in')),
+      API.modo === 'leitura' ? h('p', { class: 'ck-aviso' }, 'Por enquanto o sistema só lê o seu cadastro: nada é gravado no Klingo e a recepção faz o check-in e as correções com você.') : null,
       E.escolhidas.size ? h('p', { class: 'ck-info' }, `${E.escolhidas.size} ${E.escolhidas.size === 1 ? 'marcação' : 'marcações'} de hoje.`) : h('p', { class: 'ck-info' }, 'Nenhuma marcação escolhida.'));
     const aceite = h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', checked: E.aceite, onchange: (ev) => { E.aceite = ev.target.checked; desenhar(); } }),
       h('span', {}, 'Confirmo que sou o paciente (ou o responsável por ele) e que os dados estão corretos.'));
@@ -350,6 +351,6 @@
   if (!API) { raiz.textContent = 'Integração não carregada.'; return; }
   document.documentElement.dataset.versao = VERSAO;
   const faixa = document.getElementById('faixaTeste');
-  if (faixa) { faixa.hidden = API.modo !== 'simulada'; faixa.textContent = `AMBIENTE DE TESTE · dados fictícios · v${VERSAO}`; }
+  if (faixa) { faixa.hidden = API.modo !== 'simulada' && API.modo !== 'leitura'; faixa.textContent = API.modo === 'leitura' ? `AMBIENTE DE TESTE · leitura real, nada é gravado no Klingo · v${VERSAO}` : `AMBIENTE DE TESTE · dados fictícios · v${VERSAO}`; }
   desenhar();
 })();
