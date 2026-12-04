@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261204a';
+  const VERSAO = '20261204b';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -185,7 +185,10 @@
   async function identificar(form) {
     if (E.ocupado) return;
     E.cpfDigitado = form.cpf.value; E.nascDigitado = form.nasc.value;
-    const cpf = dig(form.cpf.value), nasc = dataIso(form.nasc.value);
+    // Só no protótipo (integração simulada): campos vazios = usa o paciente de teste, para seguir sem digitar.
+    const vazio = !dig(form.cpf.value) && !dig(form.nasc.value);
+    const usaTeste = vazio && API.modo === 'simulada' && API.teste;
+    const cpf = usaTeste ? API.teste.cpf : dig(form.cpf.value), nasc = usaTeste ? API.teste.nascimento : dataIso(form.nasc.value);
     if (!ehCpf(cpf)) { E.erro = 'Confira o CPF: algum número está errado.'; return desenhar(); }
     if (!nasc) { E.erro = 'Digite a data de nascimento assim: 20/05/1990.'; return desenhar(); }
     E.ocupado = true; E.erro = ''; desenhar();
