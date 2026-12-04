@@ -136,6 +136,15 @@ try {
   await page.waitForTimeout(800);
   assert.equal(await page.locator('canvas').count(), 0, 'sem 3D com reduzir movimento');
 
+  // Cenário 3D reutilizável: abre, aceita uma imagem num espaço e o arquivo .glb existe
+  await page.goto(base + 'cenario3d.html');
+  await page.locator('#palco canvas').waitFor({ timeout: 20000 });
+  await page.setInputFiles('#arq', path.join(raiz, 'img/marca/logo-desenvoar.jpg'));
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator('#erro').innerText(), '', 'imagem aceita no espaço');
+  assert.ok(existsSync(path.join(raiz, '3d/clinica-csi.glb')), '.glb salvo');
+  await page.screenshot({ path: path.join(saida, '9-cenario3d.png') });
+
   assert.deepEqual(erros, [], 'erros no console');
   console.log('ok: protótipo percorrido sem erro. Screenshots em testes/saida/');
 } finally {
