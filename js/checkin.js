@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261204d';
+  const VERSAO = '20261204e';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -164,7 +164,7 @@
 
   function telaInicio() {
     return {
-      conteudo: [h('img', { class: 'ck-foto', src: 'img/marca/fachada-csi.jpg', alt: 'Fachada da CSI - Clínica de Saúde e Imagem', width: 704, height: 458 }), h('div', { class: 'ck-hero' },
+      conteudo: [h('img', { class: 'ck-foto', src: 'img/marca/fachada-csi2-site.jpg', alt: 'Fachada da CSI - Clínica de Saúde e Imagem', width: 900, height: 621 }), h('div', { class: 'ck-hero' },
         h('img', { src: 'img/logo-csi.svg', alt: 'CSI - Clínica de Saúde e Imagem', width: 180, height: 60 }),
         h('h1', {}, 'Faça seu check-in'),
         h('p', { class: 'sub' }, 'Avise que você chegou e confira seus dados. Leva menos de 2 minutos.'),
