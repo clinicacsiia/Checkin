@@ -5,6 +5,16 @@ Atualizado em 04/12/2026.
 ## Já resolvido nesta rodada
 - Fase 2 (leitura real) no ar, **desligada**: banco aplicado e Edge Function `checkin-klingo` publicada no projeto https://supabase.com/dashboard/project/nrvuynjwcgwpjdptkiay (ver `supabase/LEIAME.md`).
 
+## Nova rodada (04/12/2026): filhos, gravação e check-in — código pronto, NADA aplicado
+Este branch traz a parte 2 do banco, a Edge Function v2 e a tela. Está tudo testado sem rede (banco em Postgres local, 30 verificações da função, telas no navegador), **mas não foi aplicado na produção**.
+
+| # | Pendência | Link |
+|---|---|---|
+| A | **OK para aplicar** `supabase/checkin-parte2-filhos-gravacao.sql` e **publicar** a função v2 (nessa ordem). Não liga nada sozinho | https://supabase.com/dashboard/project/nrvuynjwcgwpjdptkiay/sql/new |
+| B | Depois, ligar por etapas (a a e em `supabase/LEIAME.md`), uma de cada vez | https://supabase.com/dashboard/project/nrvuynjwcgwpjdptkiay/editor |
+| C | Responder: **a regra 5 do `CLAUDE.md`** mandava usar `klingo_operacao`; usei uma tabela própria (`checkin_operacao`) porque a do chat exige `conversa_id` e é varrida pela rotina `klingo_operacao_vigiar`. Ok? | — |
+| D | Pedir ao desenvolvedor do painel do webchat um botão para `checkin_pendencias_abertas()` / `checkin_pendencia_resolver()` | — |
+
 ## O que só o dono pode fazer
 | # | Pendência | Por que trava | Link |
 |---|---|---|---|

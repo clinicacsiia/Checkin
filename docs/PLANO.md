@@ -45,8 +45,9 @@ Supabase (projeto do webchat, nrvuynjwcgwpjdptkiay)
 | **0. Provas na API** | Teste do `PUT /paciente` campo a campo (com leitura de volta), formato real de `GET /paciente` (convênio, matrícula, validade), `POST /checkin` no dia, e se o id do voucher = número da marcação do relatório | **Dono:** um paciente de teste que autorize e uma marcação de hoje com a recepção avisada |
 | **1. Protótipo visual** ✅ | Telas navegáveis com dados fictícios, sem rede (este commit) | — |
 | 2. Leitura real ✅ | Identificação + cadastro lido do Klingo na tela. **Nada é gravado.** Banco e Edge Function `checkin-klingo` publicados em 04/12/2026, desligados (`checkin_ligado = nao`); tela com `?modo=real` | Para ligar: o dono escolhe o paciente de teste. O formato real de `GET /paciente` (convênio, matrícula) ainda é a provar |
-| 3. Gravação com aprovação | A correção vai para uma fila da recepção no painel do webchat; a atendente aprova e o sistema grava no Klingo | Fase 0 (quais campos gravam) |
-| 4. Check-in pela API | `POST /checkin` das marcações de hoje | Fase 0 (`POST /checkin` provado) |
+| 3. Gravação ✅ (código pronto, desligado) | `PUT /paciente` só do trecho alterado, só campos liberados em `checkin_campos_gravaveis`, com **leitura de volta**; o que o Klingo ignora vira pendência da recepção (`checkin_pendencia`). Parte 2 do banco e Edge Function v2 **ainda não aplicadas** | OK do dono para aplicar; Fase 0 para liberar cada campo além do celular |
+| 4. Check-in pela API ✅ (código pronto, desligado) | `POST /checkin` só de voucher de HOJE achado em `GET /vouchers`, confirmado lendo de volta (`checkin`/`atendido`) | OK do dono + teste real com uma marcação de hoje (`checkin_faz_checkin = sim`) |
+| 3b. Filhos ✅ (código pronto) | Etapa "Quem vai ser atendido?" para o responsável (ver §7) | Aplicar a parte 2 do banco |
 | 5. Abrir ao público | `checkin_grava_klingo = direto` para os campos provados, medindo erros por 2 semanas | Fases 3 e 4 estáveis |
 
 ## 5. Decisões do dono (ver também `pendencias-do-dono.md`)
@@ -55,6 +56,13 @@ Supabase (projeto do webchat, nrvuynjwcgwpjdptkiay)
 3. **Criança sem CPF:** check-in pelo CPF do responsável + nascimento da criança? (O webchat já tratou o caso em `klingo-autoatendimento.md` §10.)
 4. **Ligação com o "Minha vez"** (`webchat/minha-vez`): o check-in deste programa coloca a pessoa na fila de chegada (`fila_chegada`) e mostra a senha? Sugestão: sim, para não ter dois "Cheguei".
 5. **Endereço pelo CEP:** usar um serviço público de CEP (ex.: ViaCEP) para preencher rua, bairro e cidade? Envia só o CEP para fora.
+
+## 7. Pai e filhos: como se ligam
+- **No Klingo não há ligação.** A API (`swagger-1.0.0.json`) não tem responsável, dependente nem parentesco: o filho é um paciente comum (id `P…`), achado por CPF + nascimento; o único dado do pai/mãe é o texto `mae`, que às vezes nem grava.
+- **A ligação está no nosso banco (webchat):** `app_filho.responsavel_id` → `app_paciente` (celular + PIN, com CPF e nascimento do responsável).
+- **No check-in:** o responsável se identifica com o **próprio** CPF + nascimento (conferidos no Klingo). O banco acha a conta do webchat com o mesmo hash de CPF + nascimento e lista os filhos ativos: só **primeiro nome e nascimento** vão ao navegador. Ao escolher um filho, o servidor o procura no Klingo (1º pelo CPF dele; 2º pelo celular do responsável + nascimento da criança) e **só aceita se nome e nascimento conferirem**. Não achou → "procure a recepção" (nunca cria pré-cadastro).
+- **CPF repetido:** 42 de 168 filhos tinham o CPF do responsável. O CPF acha o pai, o nascimento não bate, e a busca cai para o celular. Gêmeos: o nome decide.
+- **Limite conhecido:** criança cadastrada só pela recepção do Klingo (nunca pelo webchat) não está em `app_filho` e não aparece na lista; o responsável pode fazer o check-in dela digitando o CPF + nascimento **da criança**, se ela tiver CPF próprio.
 
 ## 6. Fora do escopo (por enquanto)
 Cartão SUS, órgão expedidor, nome social e tipo de logradouro (não existem na API), troca de nome e de convênio (ficam com a recepção), foto de documento e de carteirinha.
