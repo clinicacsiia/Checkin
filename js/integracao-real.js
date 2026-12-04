@@ -1,7 +1,8 @@
 /*
  * FLUXOGRAMA: entrada (chamadas de js/checkin.js) -> validação (nenhuma: quem valida é a Edge Function) -> lógica (POST na Edge Function checkin-klingo; o navegador
  *   NUNCA fala com o Klingo nem guarda o token dele) -> saída (as mesmas respostas de js/integracao-simulada.js; ver o contrato lá).
- * Versão 1.0 — 04/12/2026 / Mudança: primeira versão (Fase 2: LEITURA real; confirmar() não grava nada no Klingo e manda a pessoa à recepção).
+ * Versão 2.0 — 04/12/2026 / Mudança: filhos (filhos, escolher), estado() do servidor e confirmar() com gravação e check-in reais (o servidor decide pelas chaves checkin_*).
+ * Versão 1.0 — 04/12/2026 / Mudança: primeira versão (Fase 2: LEITURA real).
  *
  * A chave abaixo é a chave PÚBLICA (publishable) do Supabase, a mesma das páginas do webchat; ela não dá acesso a nada sozinha.
  * O paciente só recebe um token de sessão de 15 minutos; o cadastro vive só na memória da tela.
@@ -23,7 +24,13 @@
   const exigir = (j) => { if (!j.ok) throw new Error(j.motivo || 'erro'); return j; };
 
   window.CSI_CHECKIN_INTEGRACAO = {
-    modo: 'leitura',
+    modo: 'real',
+
+    /** O que está ligado no servidor: {modo: nao|teste|sim, grava: nao|direto, faz_checkin: nao|sim}. Falha = tudo desligado. */
+    async estado() {
+      try { const j = await chamar({ acao: 'estado' }); return j.ok ? { modo: j.modo, grava: j.grava, faz_checkin: j.faz_checkin } : { modo: 'nao', grava: 'nao', faz_checkin: 'nao' }; }
+      catch (e) { return { modo: 'nao', grava: 'nao', faz_checkin: 'nao' }; }
+    },
 
     async identificar({ cpf, nascimento }) {
       try {
@@ -33,11 +40,18 @@
         return { ok: false, motivo };
       } catch (e) { return { ok: false, motivo: 'erro' }; }
     },
+    /** Filhos do responsável identificado: [{id, nome (só o primeiro), nascimento}]. */
+    async filhos(sessao) { return exigir(await chamar({ acao: 'filhos', sessao })).filhos; },
+    /** Troca quem está em atendimento (filho = id da lista, ou null para o próprio responsável). */
+    async escolher(sessao, filho) {
+      try { const j = await chamar({ acao: 'escolher', sessao, filho: filho || null }); return j.ok ? { ok: true } : { ok: false, motivo: j.motivo || 'erro' }; }
+      catch (e) { return { ok: false, motivo: 'erro' }; }
+    },
     async marcacoesDeHoje(sessao) { return exigir(await chamar({ acao: 'marcacoes', sessao })).marcacoes; },
     async lerCadastro(sessao) { return exigir(await chamar({ acao: 'cadastro', sessao })).cadastro; },
-    async confirmar(sessao, { alteracoes, marcacoes }) {
-      const j = exigir(await chamar({ acao: 'confirmar', sessao, alteracoes, marcacoes }));
-      return { ok: true, gravados: j.gravados, pendentes: j.pendentes, checkin: j.checkin };
+    async confirmar(sessao, { alteracoes, marcacoes, manter }) {
+      const j = exigir(await chamar({ acao: 'confirmar', sessao, alteracoes, marcacoes, manter: manter === true }));
+      return { ok: true, gravados: j.gravados, pendentes: j.pendentes, checkin: j.checkin, checkin_desligado: j.checkin_desligado === true };
     },
   };
 })();

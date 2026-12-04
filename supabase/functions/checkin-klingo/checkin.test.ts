@@ -1,6 +1,7 @@
 // Teste sem rede, com dados INVENTADOS. Rodar: node --experimental-strip-types supabase/functions/checkin-klingo/checkin.test.ts
 import assert from "node:assert/strict";
-import { mapearCadastro, mapearMarcacoes, tratar, hojeBrasilia } from "./checkin.ts";
+import { mapearCadastro, mapearMarcacoes, tratar, hojeBrasilia, planejar, montarCorpo, acharFilho } from "./checkin.ts";
+import { KlingoErro } from "./klingo-api.ts";
 
 const CPF = "52998224725", NASC = "1990-05-20", TOKEN = "t".repeat(64);
 let chamadas: string[] = [];
@@ -9,6 +10,9 @@ const bd = (o: Record<string, unknown> = {}) => (nome: string, args: Record<stri
   const padrao: Record<string, unknown> = {
     checkin_tentativa: { ok: true }, klingo_identidade_registrar: { ok: true }, checkin_sessao_abrir: { ok: true, token: TOKEN },
     checkin_sessao_validar: { ok: true, sessao: "s1", klingo_id: "P123" }, checkin_evento_gravar: { ok: true }, checkin_sessao_encerrar: { ok: true },
+    checkin_opcoes: { modo: "sim", grava: "nao", faz_checkin: "nao", campos: ["contato_celular"] },
+    checkin_operacao_iniciar: { ok: true, nova: true }, checkin_operacao_concluir: { ok: true }, checkin_pendencia_registrar: { ok: true, registrada: true },
+    checkin_filhos_listar: { ok: true, filhos: [] }, checkin_sessao_filho: { ok: true },
   };
   return Promise.resolve({ data: nome in o ? o[nome] : padrao[nome] });
 };
@@ -62,12 +66,133 @@ await t("login que abre OUTRO paciente é descartado", async () => {
   const r = await tratar({ acao: "cadastro", sessao: TOKEN }, d({}, { logado: "P999" }));
   assert.equal(r.status, 502); assert.ok(!("cadastro" in r.corpo));
 });
-await t("confirmar (Fase 2): só nomes de campos, nada gravado, check-in não feito", async () => {
-  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: { "contato.celular": "71988887777", "endereco.cep": "41000000" }, marcacoes: [7, "x"] }, d());
-  assert.deepEqual(r.corpo, { ok: true, gravados: [], pendentes: ["contato.celular", "endereco.cep"], checkin: [{ id: "7", ok: false }] });
+await t("confirmar com tudo DESLIGADO (padrão): nada vai ao Klingo, tudo vira pendência", async () => {
+  const quebra: any = { ...api(), atualizarPaciente: async () => { throw new Error("não deveria gravar"); }, checkin: async () => { throw new Error("não deveria fazer check-in"); } };
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: { "contato.celular": "71988887777", "endereco.cep": "41000000" }, marcacoes: [7, "x"] }, { rpc: bd(), api: quebra, hoje: () => "2026-12-04" });
+  assert.deepEqual(r.corpo, { ok: true, gravados: [], pendentes: ["contato.celular", "endereco.cep"], checkin: [{ id: "7", ok: false }], checkin_desligado: true });
+  assert.ok(chamadas.some((c) => c.startsWith("checkin_pendencia_registrar") && c.includes('"p_campos":["contato_celular","endereco_cep"]') && c.includes('"p_marcacoes":["7"]')));
   assert.ok(chamadas.some((c) => c.includes('"p_campos":["contato_celular","endereco_cep"]')));
   assert.ok(!chamadas.join().includes("71988887777"), "valor digitado não vai ao banco");
+  assert.ok(chamadas.some((c) => c.startsWith("checkin_sessao_encerrar")));
 });
+
+// ---- gravação direta: só campo liberado, só o que mudou, com leitura de volta
+const LIGADO = { checkin_opcoes: { modo: "sim", grava: "direto", faz_checkin: "sim", campos: ["contato_celular", "convenio_matricula"] } };
+function apiGrava(o: { ignora?: boolean; falhaPut?: unknown; vouchers?: any[]; falhaCheckin?: unknown; semConfirmar?: boolean } = {}) {
+  const reg = { puts: [] as any[], checkins: [] as any[] };
+  const estado = JSON.parse(JSON.stringify(paciente)); const vs = o.vouchers ?? [{ id: 7, status: "agendado", data: "2026-12-04", hora: "08:20" }, { id: 9, status: "agendado", data: "2026-12-04", hora: "09:00" }];
+  const a: any = { ...api(), reg,
+    paciente: async () => estado,
+    vouchers: async () => vs.map((v) => ({ ...v })),
+    atualizarPaciente: async (_t: string, corpo: any) => { reg.puts.push(corpo); if (o.falhaPut) throw o.falhaPut; if (!o.ignora) { Object.assign(estado.contatos, corpo.contatos ?? {}); Object.assign(estado.convenio, corpo.convenio ?? {}); } return {}; },
+    checkin: async (_t: string, id: any) => { reg.checkins.push(id); if (o.falhaCheckin) throw o.falhaCheckin; if (!o.semConfirmar) vs.find((v) => String(v.id) === String(id)).status = "checkin"; return {}; },
+  };
+  return a;
+}
+await t("gravação direta: manda só o trecho que mudou e confirma lendo de volta", async () => {
+  const a = apiGrava();
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: { "contato.celular": "(71) 98888-7777" }, marcacoes: [] }, { rpc: bd(LIGADO), api: a, hoje: () => "2026-12-04" });
+  assert.deepEqual(a.reg.puts, [{ contatos: { celular: "71988887777" } }], "só o celular, só dígitos");
+  assert.deepEqual(r.corpo, { ok: true, gravados: ["contato.celular"], pendentes: [], checkin: [], checkin_desligado: false });
+  assert.ok(chamadas.some((c) => c.startsWith("checkin_operacao_concluir") && c.includes('"p_estado":"sucesso"')));
+  assert.ok(!chamadas.join().includes("98888"), "o valor nunca vai ao banco");
+});
+await t("Klingo responde 200 e IGNORA o campo: vira pendência, nunca sucesso", async () => {
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: { "contato.celular": "71988887777" }, marcacoes: [] }, { rpc: bd(LIGADO), api: apiGrava({ ignora: true }), hoje: () => "2026-12-04" });
+  assert.deepEqual([r.corpo.gravados, r.corpo.pendentes], [[], ["contato.celular"]]);
+  assert.ok(chamadas.some((c) => c.startsWith("checkin_operacao_concluir") && c.includes('"p_estado":"falha"') && c.includes("nao_gravou")));
+});
+await t("campo fora da lista liberada, valor inválido, vazio e chave estranha NÃO são gravados", async () => {
+  const a = apiGrava();
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: { "pessoais.mae": "MARIA", "contato.celular": "123", "convenio.matricula": "", "pessoais.nome": "OUTRO NOME", "x;drop": "1" }, marcacoes: [] }, { rpc: bd(LIGADO), api: a, hoje: () => "2026-12-04" });
+  assert.equal(a.reg.puts.length, 0);
+  assert.deepEqual(r.corpo.pendentes, ["pessoais.mae", "contato.celular", "convenio.matricula", "pessoais.nome"]);
+});
+await t("queda no PUT: tudo pendente; resultado incerto não é dado como sucesso", async () => {
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: { "contato.celular": "71988887777" }, marcacoes: [] }, { rpc: bd(LIGADO), api: apiGrava({ falhaPut: new KlingoErro(0, "/paciente", "timeout") }), hoje: () => "2026-12-04" });
+  assert.deepEqual([r.corpo.gravados, r.corpo.pendentes], [[], ["contato.celular"]]);
+  assert.ok(chamadas.some((c) => c.startsWith("checkin_operacao_concluir") && c.includes('"p_estado":"incerto"') && c.includes('"p_codigo":"timeout"')));
+});
+await t("clique duplo / operação já feita: não chama o Klingo de novo", async () => {
+  const a = apiGrava();
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: { "contato.celular": "71988887777" }, marcacoes: [] }, { rpc: bd({ ...LIGADO, checkin_operacao_iniciar: { ok: true, nova: false, estado: "executando" } }), api: a, hoje: () => "2026-12-04" });
+  assert.equal(a.reg.puts.length, 0); assert.deepEqual(r.corpo.pendentes, ["contato.celular"]);
+});
+await t("convênio: leva o id/plano ATUAIS; sem id do convênio vai para a recepção", async () => {
+  const g = planejar({ "convenio.matricula": "abc 123", "convenio.validade": "31/12/2027" }, new Set(["convenio_matricula", "convenio_validade"]), true);
+  assert.deepEqual(g.pendentes, []); assert.deepEqual(planejar({ "convenio.validade": "31/02/2027" }, new Set(["convenio_validade"]), true).pendentes, ["convenio.validade"], "data que não existe");
+  assert.deepEqual(montarCorpo(g.grava, { convenio: { id: "01", id_plano: "05" } }).corpo, { convenio: { matricula: "ABC 123", validade: "2027-12-31", id: "01", id_plano: "05" } });
+  assert.deepEqual(montarCorpo(g.grava, { convenio: {} }).semConvenio, ["convenio.matricula", "convenio.validade"]);
+});
+
+// ---- check-in pela API
+await t("check-in: só marcação de HOJE da própria lista, com confirmação lendo de volta", async () => {
+  const a = apiGrava();
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: ["7", "9", "1234", "7"] }, { rpc: bd(LIGADO), api: a, hoje: () => "2026-12-04" });
+  assert.deepEqual(a.reg.checkins, ["7", "9"], "id fora da lista do paciente nunca vai ao Klingo; repetido uma vez só");
+  assert.deepEqual(r.corpo.checkin, [{ id: "7", ok: true }, { id: "9", ok: true }, { id: "1234", ok: false }]);
+  assert.ok(chamadas.some((c) => c.startsWith("checkin_pendencia_registrar") && c.includes('"p_marcacoes":["1234"]')));
+});
+await t("check-in: marcação de outro dia não é feita; já com chegada conta como ok sem chamar de novo", async () => {
+  const a = apiGrava({ vouchers: [{ id: 7, status: "checkin", data: "2026-12-04" }, { id: 9, status: "agendado", data: "2026-12-05" }] });
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: ["7", "9"] }, { rpc: bd(LIGADO), api: a, hoje: () => "2026-12-04" });
+  assert.equal(a.reg.checkins.length, 0); assert.deepEqual(r.corpo.checkin, [{ id: "7", ok: true }, { id: "9", ok: false }]);
+});
+await t("check-in recusado (403 outra data): falha, nunca 'chegada registrada'", async () => {
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: ["7"] }, { rpc: bd(LIGADO), api: apiGrava({ falhaCheckin: new KlingoErro(403, "/checkin", "outra_data") }), hoje: () => "2026-12-04" });
+  assert.deepEqual(r.corpo.checkin, [{ id: "7", ok: false }]);
+  assert.ok(chamadas.some((c) => c.startsWith("checkin_operacao_concluir") && c.includes('"p_estado":"falha"') && c.includes("outra_data")));
+});
+await t("check-in sem confirmação na leitura de volta: incerto, não ok", async () => {
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: ["7"] }, { rpc: bd(LIGADO), api: apiGrava({ semConfirmar: true }), hoje: () => "2026-12-04" });
+  assert.deepEqual(r.corpo.checkin, [{ id: "7", ok: false }]);
+  assert.ok(chamadas.some((c) => c.startsWith("checkin_operacao_concluir") && c.includes('"p_estado":"incerto"')));
+});
+await t("faz_checkin desligado: nenhuma chamada de check-in", async () => {
+  const a = apiGrava();
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: ["7"], manter: true }, { rpc: bd({ checkin_opcoes: { modo: "sim", grava: "direto", faz_checkin: "nao", campos: [] } }), api: a, hoje: () => "2026-12-04" });
+  assert.equal(a.reg.checkins.length, 0); assert.equal(r.corpo.checkin_desligado, true);
+  assert.ok(!chamadas.some((c) => c.startsWith("checkin_sessao_encerrar")), "manter: a sessão continua para o próximo filho");
+});
+
+// ---- filhos
+const FILHA = { ok: true, nome: "FILHA DE TESTE DA SILVA", nascimento: "2018-03-10", cpf: "", telefone: "71900000001" };
+await t("filhos: lista só id, primeiro nome e nascimento", async () => {
+  const r = await tratar({ acao: "filhos", sessao: TOKEN }, d({ checkin_filhos_listar: { ok: true, filhos: [{ id: "00000000-0000-0000-0000-0000000000f1", nome: "FILHA", nascimento: "2018-03-10", cpf: "123" }, { id: "x", nome: "LIXO" }] } }));
+  assert.deepEqual(r.corpo, { ok: true, filhos: [{ id: "00000000-0000-0000-0000-0000000000f1", nome: "FILHA", nascimento: "2018-03-10" }] });
+  assert.equal((await tratar({ acao: "filhos", sessao: TOKEN }, d({ checkin_filhos_listar: { ok: false, motivo: "invalida" } }))).status, 401);
+});
+const F1 = "00000000-0000-0000-0000-0000000000f1";
+await t("filho sem CPF: achado pelo celular do responsável + nascimento, com nome conferido", async () => {
+  const chamou: any[] = [];
+  const a: any = { ...api(), pacientePorCpf: async () => { throw new Error("sem CPF não consulta por CPF"); }, pacientePorTelefone: async (tel: string, nasc: string) => { chamou.push([tel, nasc]); return { token: "x", user: { id: "P777", nome: "Filha de Teste da Silva", nascimento: "2018-03-10" } }; } };
+  const r = await tratar({ acao: "escolher", sessao: TOKEN, filho: F1 }, { rpc: bd({ checkin_filho_dados: FILHA }), api: a, hoje: () => "x" });
+  assert.deepEqual(r.corpo, { ok: true }); assert.deepEqual(chamou, [["71900000001", "2018-03-10"]]);
+  assert.ok(chamadas.some((c) => c.startsWith("checkin_sessao_filho") && c.includes('"p_klingo_id":"P777"')));
+});
+await t("filho com o CPF do RESPONSÁVEL (42 de 168 casos): o CPF acha o pai, é descartado, e cai no celular", async () => {
+  const a: any = { ...api(), pacientePorCpf: async () => ({ id: "P123", nome: "RESPONSAVEL DE TESTE", dt_nasc: "1990-05-20" }), pacientePorTelefone: async () => ({ token: "x", user: { id: "P777", nome: "FILHA DE TESTE DA SILVA", nascimento: "2018-03-10" } }) };
+  assert.equal(await acharFilho(a, { ...FILHA, cpf: "52998224725" }), "P777");
+});
+await t("filho: nome ou nascimento diferente no Klingo = NÃO aceita (nunca abre outra pessoa)", async () => {
+  const mk = (user: any): any => ({ ...api(), pacientePorCpf: async () => null, pacientePorTelefone: async () => ({ token: "x", user }) });
+  assert.equal(await acharFilho(mk({ id: "P777", nome: "OUTRA CRIANCA SANTOS", nascimento: "2018-03-10" }), FILHA), null);
+  assert.equal(await acharFilho(mk({ id: "P777", nome: "FILHA DE TESTE DA SILVA", nascimento: "2018-03-11" }), FILHA), null);
+  assert.equal(await acharFilho(mk({ id: "777", nome: "FILHA DE TESTE DA SILVA", nascimento: "2018-03-10" }), FILHA), null, "pré-cadastro (sem P) não vale");
+  assert.equal(await acharFilho({ ...api(), pacientePorCpf: async () => { throw new KlingoErro(403, "/paciente/cpf", "paciente_nao_identificado"); }, pacientePorTelefone: async () => null } as any, { ...FILHA, cpf: "52998224725" }), null);
+});
+await t("escolher: filho sem cadastro no Klingo → filho_sem_cadastro (não cria pré-cadastro); filho de outra conta → recusado", async () => {
+  const a: any = { ...api(), pacientePorTelefone: async () => null };
+  assert.equal((await tratar({ acao: "escolher", sessao: TOKEN, filho: F1 }, { rpc: bd({ checkin_filho_dados: FILHA }), api: a, hoje: () => "x" })).corpo.motivo, "filho_sem_cadastro");
+  assert.equal((await tratar({ acao: "escolher", sessao: TOKEN, filho: F1 }, d({ checkin_filho_dados: { ok: false, motivo: "filho" } }))).corpo.motivo, "filho");
+  assert.equal((await tratar({ acao: "escolher", sessao: TOKEN, filho: "não-é-uuid" }, d())).status, 400);
+  assert.ok(!chamadas.some((c) => c.startsWith("checkin_sessao_filho")), "nada foi trocado");
+});
+await t("escolher eu: volta ao responsável", async () => {
+  assert.deepEqual((await tratar({ acao: "escolher", sessao: TOKEN, filho: "eu" }, d())).corpo, { ok: true });
+  assert.ok(chamadas.some((c) => c.startsWith("checkin_sessao_filho") && c.includes('"p_filho":null')));
+});
+await t("estado: o que está ligado, sem a lista de campos nem dado de ninguém", async () => { assert.deepEqual((await tratar({ acao: "estado" }, d({ checkin_opcoes: { modo: "teste", grava: "direto", campos: ["x_y"] } }))).corpo, { ok: true, modo: "teste", grava: "direto", faz_checkin: "nao" }); });
 await t("erro do Klingo vira resposta genérica", async () => {
   const quebra: any = { ...api(), login: async () => { throw new Error("CPF 52998224725 deu erro"); } };
   const r = await tratar({ acao: "cadastro", sessao: TOKEN }, { rpc: bd(), api: quebra, hoje: () => "x" });

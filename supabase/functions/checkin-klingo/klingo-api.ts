@@ -140,6 +140,41 @@ export class KlingoApi {
 
   /** GET /vouchers — marcações ATIVAS da sessão. */
   vouchers(sessao: string) { return this.chamar<Array<Record<string, unknown>>>("GET", "/vouchers", { sessao }); }
+
+  /** PUT /paciente (Bearer) — atualiza SÓ o trecho enviado (ex.: {"contatos":{"celular":"…"}}). Quem chama PRECISA ler de novo (GET /paciente) para confirmar: o Klingo pode responder 200 e ignorar o campo. */
+  atualizarPaciente(sessao: string, corpo: Record<string, unknown>) { return this.chamar<unknown>("PUT", "/paciente", { sessao, corpo }); }
+
+  /** POST /checkin — registra a chegada pelo id do VOUCHER (de GET /vouchers). Só vale no dia do atendimento (outro dia = 403 "outra data"). */
+  checkin(sessao: string, idVoucher: number | string) { return this.chamar<unknown>("POST", "/checkin", { sessao, corpo: { id: Number(idVoucher), expresso: false } }); }
+
+  /**
+   * POST /paciente/identificar com TELEFONE + nascimento (rota do WhatsApp). Só acha quem tem cadastro definitivo. 4xx (menos 429) = não achou (null); queda, 5xx e limite sobem.
+   * Quem chama PRECISA conferir nome e nascimento do `user` antes de usar a sessão.
+   */
+  async pacientePorTelefone(telefone: string, nascimento: string): Promise<{ token: string; user: Record<string, unknown> } | null> {
+    try {
+      const r = await this.chamar<{ access_token?: string; user?: Record<string, unknown> }>("POST", "/paciente/identificar", { corpo: { telefone: String(telefone).replace(/\D/g, ""), dt_nascimento: nascimento } });
+      if (!r?.access_token) return null;
+      return { token: r.access_token, user: r.user ?? {} };
+    } catch (e) {
+      if (e instanceof KlingoErro && e.status >= 400 && e.status < 500 && e.status !== 429) return null;
+      throw e;
+    }
+  }
+}
+
+/**
+ * O nome do Klingo é o mesmo que o do nosso cadastro? Rígido: nome vazio ou de uma palavra só NÃO conta. Ignora acento, caixa e ligações (de, da, do, e).
+ * Igual, começo igual (nome digitado sem o último sobrenome) ou mesmo primeiro e último nome com todos os nomes do mais curto presentes no outro. (Cópia de nomeConfere do webchat v1.6.)
+ */
+export function nomeConfere(a: unknown, b: unknown): boolean {
+  const lig = new Set(["DE", "DA", "DO", "DAS", "DOS", "E"]);
+  const toks = (v: unknown) => semAcento(v).split(" ").filter((t) => t && !lig.has(t));
+  const x = toks(a), y = toks(b);
+  if (x.length < 2 || y.length < 2) return false;
+  const [curto, longo] = x.length <= y.length ? [x, y] : [y, x];
+  if (curto.every((t, i) => t === longo[i])) return true;
+  return x.join(" ") === y.join(" ") || (x[0] === y[0] && x[x.length - 1] === y[y.length - 1] && x.filter((t) => y.includes(t)).length >= Math.min(x.length, y.length));
 }
 
 /** Voucher enxuto (sem nome nem dado do paciente). */

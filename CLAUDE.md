@@ -32,7 +32,7 @@ Check-in do paciente na chegada à clínica: ele se identifica, **confere e corr
 2. **O perigo do `P`:** paciente definitivo = `P` + número; pré-cadastro = número puro. Nunca misturar. **O prontuário dos relatórios não é o id da API.**
 3. **Gravar só o que mudou** (`PUT /paciente` com o trecho alterado) e **ler de novo** para confirmar. Campo que o Klingo ignorar vira pendência para a recepção, nunca "sucesso".
 4. `POST /checkin` só no dia do atendimento, pelo id do voucher (`GET /vouchers`), e só depois do teste real autorizado pelo dono.
-5. Toda escrita no Klingo passa por `klingo_operacao` (chave única, motivo sem dado pessoal) e tem **chave de desligamento** em `public.config` (`checkin_*`).
+5. Toda escrita no Klingo passa por uma tabela de operações com chave única e motivo sem dado pessoal, e tem **chave de desligamento** em `public.config` (`checkin_*`). Para o check-in é `checkin_operacao` (mesmo desenho da `klingo_operacao`, que não serve aqui: exige `conversa_id` e é varrida por `klingo_operacao_vigiar`). Resultado `incerto` nunca é refeito.
 6. Não suponha colunas ou filtros de relatório que não foram conferidos. Lista dos relatórios em `docs/campos-cadastro.md`.
 
 ## Dados de paciente (LGPD)
