@@ -14,8 +14,8 @@
 <meta name="apple-mobile-web-app-title" content="CSI Check-in">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="css/csi.css?v=20261203a">
-<link rel="stylesheet" href="css/checkin.css?v=20261203a">
+<link rel="stylesheet" href="css/csi.css?v=20261204a">
+<link rel="stylesheet" href="css/checkin.css?v=20261204a">
 </head>
 <body>
 <div id="faixaTeste" class="faixa-teste" hidden>AMBIENTE DE TESTE · dados fictícios</div>
@@ -29,8 +29,14 @@
   </header>
   <div id="app" class="ck" aria-live="polite"><noscript>Ative o JavaScript para fazer o check-in.</noscript></div>
 </div>
-<!-- Troca de integração: na Fase 2, integracao-simulada.js dá lugar a integracao-real.js (mesmo contrato). -->
-<script src="js/integracao-simulada.js?v=20261203a"></script>
-<script src="js/checkin.js?v=20261203a"></script>
+<script src="js/config.js?v=20261204a"></script>
+<script>
+  // Escolhe a integração pelo js/config.js (mesmo contrato nas duas). Real sem chave anon = volta para a simulada.
+  (function () {
+    var c = window.CSI_CHECKIN_CONFIG || {}, real = c.modo === 'real' && c.anon;
+    document.write('<script src="js/' + (real ? 'integracao-real.js' : 'integracao-simulada.js') + '?v=20261204a"><\/script>');
+  })();
+</script>
+<script src="js/checkin.js?v=20261204a"></script>
 </body>
 </html>
