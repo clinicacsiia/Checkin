@@ -14,7 +14,7 @@ Este branch traz a parte 2 do banco, a Edge Function v2 e a tela. Está tudo tes
 |---|---|---|
 | A | **OK para aplicar** `supabase/checkin-parte2-filhos-gravacao.sql` e **publicar** a função v2 (nessa ordem). Não liga nada sozinho | https://supabase.com/dashboard/project/nrvuynjwcgwpjdptkiay/sql/new |
 | B | Depois, ligar por etapas (a a e em `supabase/LEIAME.md`), uma de cada vez | https://supabase.com/dashboard/project/nrvuynjwcgwpjdptkiay/editor |
-| C | Responder: **a regra 5 do `CLAUDE.md`** mandava usar `klingo_operacao`; usei uma tabela própria (`checkin_operacao`) porque a do chat exige `conversa_id` e é varrida pela rotina `klingo_operacao_vigiar`. Ok? | — |
+| C | ~~Responder: **a regra 5 do `CLAUDE.md`** mandava usar `klingo_operacao`; usei uma tabela própria (`checkin_operacao`) porque a do chat exige `conversa_id` e é varrida pela rotina `klingo_operacao_vigiar`. Ok? **Resolvido em 06/12/2026:** mantida `checkin_operacao`; regra 5 do `CLAUDE.md` ajustada. | — |
 | D | Pedir ao desenvolvedor do painel do webchat um botão para `checkin_pendencias_abertas()` / `checkin_pendencia_resolver()` | — |
 
 ## O que só o dono pode fazer
@@ -27,4 +27,4 @@ Este branch traz a parte 2 do banco, a Edge Function v2 e a tela. Está tudo tes
 | 5 | Decidir: gravar no Klingo **direto ou com aprovação** da recepção | Fase 3 | `PLANO.md` §5 |
 | 6 | Ligar o GitHub Pages deste repositório (Settings > Pages > branch `main`, pasta `/`) | Para abrir no celular. A função só aceita a origem `https://clinicacsiia.github.io` | https://github.com/clinicacsiia/Checkin/settings/pages |
 | 7 | Perguntar ao suporte do Klingo se há rota para **Cartão SUS, órgão expedidor e nome social** | Hoje esses campos ficam só com a recepção | — |
-| 8 | Quando quiser, agendar `checkin_limpar()` no cron (apaga sessões e tentativas com mais de 1 dia) | Não agendei nada sem o seu OK | — |
+| 8 | ~~Agendar `checkin_limpar()` no cron~~ **Feito em 06/12/2026:** job `checkin-limpar`, todo dia às 07:37 UTC (apaga sessões e tentativas com mais de 1 dia). Desligar: `select cron.unschedule('checkin-limpar');` | — | — |
