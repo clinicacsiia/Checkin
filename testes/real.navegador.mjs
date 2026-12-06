@@ -44,8 +44,7 @@ async function ateConfirmar(celular) {
 }
 try {
   await page.goto(url);
-  assert.match(await page.locator('#faixaTeste').innerText(), /integração real em teste/);
-  assert.ok(await page.locator('#faixaTeste').isVisible(), 'em modo teste a faixa laranja aparece');
+  assert.equal(await page.locator('#faixaTeste').count(), 0, 'não há faixa de teste: só produção');
   await page.getByRole('button', { name: 'Começar' }).click();
   desligado = true; await ident('52998224725', '20051990');
   await page.getByText('ainda não está disponível').waitFor();
@@ -104,13 +103,12 @@ try {
   assert.match(await page.locator('main').innerText(), /Não conseguimos registrar a chegada/);
   assert.equal(ultimoConfirmar.manter, false);
 
-  // ---- servidor em "sim": a faixa de teste some
+  // ---- recarregar: continua sem faixa de teste
   await page.getByRole('button', { name: 'Concluir' }).click();
   await page.reload();
   await page.getByRole('button', { name: 'Começar' }).waitFor();
-  await page.waitForFunction(() => document.getElementById('faixaTeste').hidden);
-  assert.ok(await page.locator('#faixaTeste').isHidden(), 'com o servidor em "sim" a faixa some');
+  assert.equal(await page.locator('#faixaTeste').count(), 0);
   assert.ok(pedidos.includes('filhos') && pedidos.includes('escolher') && pedidos.includes('estado'));
   assert.deepEqual(erros, [], 'erros no console: ' + erros.join(' | '));
-  console.log('PASS integração real: filhos, avisos honestos, chegada só quando confirmada, faixa de teste');
+  console.log('PASS integração real: filhos, avisos honestos, chegada só quando confirmada, sem faixa de teste');
 } finally { await browser.close(); }
