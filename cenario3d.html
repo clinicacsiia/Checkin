@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cenário 3D · CSI</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="img/logo-csi-simbolo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/csi.css?v=20261204e">
+<style>
+/* FLUXOGRAMA: entrada (escolha do espaço + arquivo de imagem) -> validação (é imagem?) -> lógica (js/cenario-clinica.js põe a imagem no espaço) -> saída (cena 3D na tela)
+   Versão 1.0 — 04/12/2026 / Mudança: primeira versão do visualizador do cenário 3D. */
+body { display: flex; flex-direction: column; min-height: 100dvh; }
+.cab { background: #fff; border-bottom: 1px solid var(--csi-border); padding: 10px 14px; display: flex; gap: 10px; align-items: center; }
+.cab img { height: 28px; } .cab b { color: var(--csi-sidebar-bg); } .cab small { display: block; color: var(--csi-text-secondary); }
+#palco { flex: 1; min-height: 300px; position: relative; background: #cfe3f3; }
+.msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; color: var(--csi-text-secondary); }
+.barra { background: #fff; border-top: 1px solid var(--csi-border); padding: 12px 14px; display: grid; gap: 10px; }
+.lin { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+select, button, .bt { font: inherit; font-size: 16px; min-height: 46px; border-radius: 12px; border: 2px solid var(--csi-primary-strong); padding: 0 14px; background: #fff; color: var(--csi-primary-strong); font-weight: 650; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+.bt.cheio { background: var(--csi-primary-strong); color: #fff; }
+select:focus-visible, button:focus-visible, .bt:focus-visible, input:focus-visible { outline: 3px solid var(--csi-primary); outline-offset: 2px; }
+.nota { margin: 0; font-size: 14px; color: var(--csi-text-secondary); }
+#erro { color: var(--erro); font-weight: 600; min-height: 1.2em; margin: 0; }
+</style>
+</head>
+<body>
+<div id="faixaTeste" class="faixa-teste">AMBIENTE DE TESTE · cenário 3D estilizado (não é foto)</div>
+<header class="cab"><img src="img/logo-csi-simbolo.svg" alt="" width="84" height="28"><div><b>Cenário 3D da CSI</b><small>Arraste para girar. Troque as imagens dos espaços.</small></div></header>
+<main id="palco" aria-label="Cenário 3D da clínica (decorativo)"><div class="msg" id="carregando">Carregando o cenário…</div></main>
+<section class="barra" aria-label="Trocar imagem">
+  <div class="lin">
+    <label for="espaco"><b>Espaço:</b></label>
+    <select id="espaco"><option value="totem">Totem na calçada</option><option value="placa">Placa lateral</option><option value="vidro">Vidro da fachada</option></select>
+    <input id="arq" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+    <button type="button" id="escolher">Escolher imagem…</button>
+    <button type="button" id="reiniciar">Voltar ao padrão</button>
+    <a class="bt cheio" href="3d/clinica-csi.glb" download>Baixar o 3D (.glb)</a>
+  </div>
+  <p id="erro" role="alert"></p>
+  <p class="nota">A imagem fica só no seu aparelho. Ela é cortada para preencher o espaço sem esticar. Logo: só o oficial.</p>
+</section>
+<script type="module">
+const palco = document.getElementById('palco'), erro = document.getElementById('erro');
+let cenario = null;
+async function abrir() {
+  if (cenario) { cenario.dispose(); cenario = null; }
+  try {
+    const mod = await import('./js/cenario-clinica.js?v=20261204e');
+    cenario = await mod.criarCenario(palco, { base: '' });
+    document.getElementById('carregando')?.remove();
+  } catch (e) { document.getElementById('carregando').textContent = 'Este aparelho não conseguiu abrir o cenário 3D. Você ainda pode baixar o arquivo .glb abaixo.'; }
+}
+document.getElementById('escolher').addEventListener('click', () => document.getElementById('arq').click());
+document.getElementById('arq').addEventListener('change', async (ev) => {
+  const f = ev.target.files[0]; erro.textContent = ''; if (!f || !cenario) return;
+  if (!/^image\//.test(f.type)) { erro.textContent = 'Escolha um arquivo de imagem (PNG, JPG ou WebP).'; return; }
+  try { await cenario.colocarImagem(document.getElementById('espaco').value, f); } catch (e) { erro.textContent = 'Não consegui ler essa imagem.'; }
+  ev.target.value = '';
+});
+document.getElementById('reiniciar').addEventListener('click', abrir);
+abrir();
+</script>
+</body>
+</html>
