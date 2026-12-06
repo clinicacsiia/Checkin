@@ -2,7 +2,7 @@
 
 Check-in do paciente na chegada: identificação por CPF + nascimento, marcações de hoje, conferência e correção do cadastro, gravação no Klingo e registro da chegada.
 
-**Estado (04/12/2026):** a tela abre a integração **real** por padrão (Edge Function `checkin-klingo`; quem liga ou desliga é o servidor, chaves `checkin_*`, hoje desligado). Com `?modo=simulado` abre o protótipo com dados fictícios e sem rede. Filhos, gravação no Klingo e check-in pela API estão **prontos e testados, mas ainda não aplicados** na produção (ver `supabase/LEIAME.md`).
+**Estado (06/12/2026):** a tela abre a integração **real** por padrão (Edge Function `checkin-klingo` v2, banco das partes 1 e 2 aplicado). Quem liga ou desliga é o servidor (chaves `checkin_*`; hoje **ligado para todos**, gravação direta e check-in pela API). Com `?modo=simulado` abre o protótipo com dados fictícios e sem rede. Detalhes e pontos de atenção em `supabase/LEIAME.md`.
 
 | Para | Leia |
 |---|---|

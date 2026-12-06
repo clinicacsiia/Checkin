@@ -1,6 +1,8 @@
 # O que depende do dono
 
-Atualizado em 04/12/2026.
+Atualizado em 06/12/2026.
+
+> Conferência de 06/12/2026: a parte 2 do banco e a função v2 **já estão aplicadas**, e as chaves `checkin_*` já estão ligadas para todos (ver `supabase/LEIAME.md`). Os itens A e B abaixo estão cumpridos; o que continua aberto é provar na prática (itens 2 e 3), o botão do painel (D) e o cron de limpeza (8).
 
 ## Já resolvido nesta rodada
 - Fase 2 (leitura real) no ar, **desligada**: banco aplicado e Edge Function `checkin-klingo` publicada no projeto https://supabase.com/dashboard/project/nrvuynjwcgwpjdptkiay (ver `supabase/LEIAME.md`).
