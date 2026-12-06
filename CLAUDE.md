@@ -18,13 +18,13 @@ Check-in do paciente na chegada à clínica: ele se identifica, **confere e corr
 ## Visual (design system CSI)
 - Tokens em `css/csi.css` (cópia fiel do webchat/premarcação: azul `#0088cc`, forte `#006ba1`, azul-marinho `#1e3a5f`, fundo `#f8f9fa`, Inter/system-ui). **Não invente cores**: use as variáveis.
 - Componentes de etapas em `css/checkin.css`, nos moldes de `marcacao.css`: alvos de toque de no mínimo 44 px, letra 16 px ou maior em campo (evita zoom no iPhone), foco visível, `h1` recebe o foco a cada etapa, mensagens em `aria-live`.
-- Faixa laranja **"AMBIENTE DE TESTE"** sempre visível enquanto a integração for simulada.
+- Só produção: a tela não tem faixa nem modo de teste. Quem liga ou desliga recursos é o servidor (`public.config`, chaves `checkin_*`).
 - Toda mudança de tela: trocar `VERSAO` em `js/checkin.js` e o `?v=` dos arquivos no `index.html`.
 
 ## Arquitetura
 - Site estático (GitHub Pages), HTML + CSS + JavaScript puro, sem build. Mesmo padrão do webchat.
 - `js/checkin.js` = só a tela (etapas, formulário, validação de formato). **Nenhuma regra de negócio.**
-- `js/integracao-simulada.js` = dados fictícios e regras, **sem rede**. É o único ponto a trocar pela integração real (`js/integracao-real.js`), que chamará funções do banco e Edge Functions; o navegador **nunca** fala direto com o Klingo nem guarda o token do Klingo.
+- `js/integracao-real.js` = único ponto de saída da tela: chama a Edge Function `checkin-klingo`; o navegador **nunca** fala direto com o Klingo nem guarda o token do Klingo.
 - Banco e Edge Functions novas: arquivos em `supabase/` com fluxograma, versão e rollback no cabeçalho, como no webchat. Nada é aplicado na produção sem o OK do dono.
 
 ## Regras do Klingo (não negociáveis)

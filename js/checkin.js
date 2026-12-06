@@ -1,7 +1,7 @@
 /*
  * FLUXOGRAMA: entrada (toques e digitação do paciente) -> validação (formato: CPF, datas, celular, CEP, e-mail)
  *   -> lógica (etapas: início > identificação > marcações > conferir > corrigir > confirmar > pronto; só a TELA, sem regra de negócio)
- *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; ver o contrato em js/integracao-simulada.js)
+ *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
  * Versão 2.0 — 04/12/2026 / Mudança: etapa "Quem vai ser atendido?" (responsável + filhos), mensagens conforme o que está ligado no servidor e tela final sem "pronto" falso.
  * Versão 1.0 — 03/12/2026 / Mudança: primeira versão (protótipo visual).
  *
@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261204i';
+  const VERSAO = '20261206a';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -202,7 +202,6 @@
     return {
       conteudo: [cena('identificacao', 'Desenho de um documento e de um celular'), h('h1', {}, 'Quem está chegando?'),
         h('p', { class: 'sub' }, 'Digite o CPF e a data de nascimento de quem vai ser atendido.'),
-        API.modo === 'simulada' ? h('p', { class: 'ck-aviso' }, API.dica) : null,
         form],
       botoes: rodape(
         h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('inicio') }, 'Voltar'),
@@ -213,10 +212,7 @@
   async function identificar(form) {
     if (E.ocupado) return;
     E.cpfDigitado = form.cpf.value; E.nascDigitado = form.nasc.value;
-    // Só no protótipo (integração simulada): campos vazios = usa o paciente de teste, para seguir sem digitar.
-    const vazio = !dig(form.cpf.value) && !dig(form.nasc.value);
-    const usaTeste = vazio && API.modo === 'simulada' && API.teste;
-    const cpf = usaTeste ? API.teste.cpf : dig(form.cpf.value), nasc = usaTeste ? API.teste.nascimento : dataIso(form.nasc.value);
+    const cpf = dig(form.cpf.value), nasc = dataIso(form.nasc.value);
     if (!ehCpf(cpf)) { E.erro = 'Confira o CPF: algum número está errado.'; return desenhar(); }
     if (!nasc) { E.erro = 'Digite a data de nascimento assim: 20/05/1990.'; return desenhar(); }
     E.ocupado = true; E.erro = ''; desenhar();
@@ -437,13 +433,6 @@
 
   if (!API) { raiz.textContent = 'Integração não carregada.'; return; }
   document.documentElement.dataset.versao = VERSAO;
-  const faixa = document.getElementById('faixaTeste');
-  const faixaTexto = () => (API.modo === 'simulada' ? `AMBIENTE DE TESTE · dados fictícios · v${VERSAO}` : `AMBIENTE DE TESTE · integração real em teste · v${VERSAO}`);
-  // A faixa laranja fica visível enquanto a integração for simulada OU o servidor ainda não estiver em "sim" (falha para o lado visível).
-  if (faixa) { faixa.hidden = false; faixa.textContent = faixaTexto(); }
-  if (API.estado) API.estado().then((o) => {
-    E.opcoes = Object.assign(E.opcoes, o || {});
-    if (faixa && API.modo !== 'simulada') faixa.hidden = E.opcoes.modo === 'sim';
-  }).catch(() => {});
+  if (API.estado) API.estado().then((o) => { E.opcoes = Object.assign(E.opcoes, o || {}); }).catch(() => {});
   desenhar();
 })();

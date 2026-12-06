@@ -1,6 +1,6 @@
 /*
  * FLUXOGRAMA: entrada (chamadas de js/checkin.js) -> validação (nenhuma: quem valida é a Edge Function) -> lógica (POST na Edge Function checkin-klingo; o navegador
- *   NUNCA fala com o Klingo nem guarda o token dele) -> saída (as mesmas respostas de js/integracao-simulada.js; ver o contrato lá).
+ *   NUNCA fala com o Klingo nem guarda o token dele) -> saída (respostas {ok, ...} descritas em cada função abaixo).
  * Versão 2.0 — 04/12/2026 / Mudança: filhos (filhos, escolher), estado() do servidor e confirmar() com gravação e check-in reais (o servidor decide pelas chaves checkin_*).
  * Versão 1.0 — 04/12/2026 / Mudança: primeira versão (Fase 2: LEITURA real).
  *
