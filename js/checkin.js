@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261211a';
+  const VERSAO = '20261211b';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -58,6 +58,7 @@
       { id: 'cpf', rotulo: 'CPF', tipo: 'cpf', so_leitura: 'Usado para confirmar quem é você.' },
       { id: 'nascimento', rotulo: 'Data de nascimento', tipo: 'data', so_leitura: 'Usada para confirmar quem é você.' },
       { id: 'sexo', rotulo: 'Sexo', tipo: 'sexo' },
+      { id: 'nome_social', rotulo: 'Nome social (se tiver)', tipo: 'texto', largo: true, max: 60 },
       { id: 'rg', rotulo: 'RG', tipo: 'texto', max: 20 },
       { id: 'mae', rotulo: 'Nome da mãe', tipo: 'texto', largo: true, max: 120 },
     ] },
@@ -83,7 +84,7 @@
     ] },
   ];
   // Regra da clínica: só dá para continuar com tudo preenchido, menos Telefone fixo (e Convênio, que particular não tem).
-  for (const G of GRUPOS) if (G.id !== 'convenio') for (const C of G.campos) if (C.id !== 'telefone') C.obrigatorio = true;
+  for (const G of GRUPOS) if (G.id !== 'convenio') for (const C of G.campos) if (C.id !== 'telefone' && C.id !== 'nome_social') C.obrigatorio = true;
   const campoDe = (chave) => { const [g, c] = chave.split('.'); const G = GRUPOS.find((x) => x.id === g); return { G, C: G && G.campos.find((x) => x.id === c) }; };
   const exibir = (C, v) => (v ? (mostrar[C.tipo] ? mostrar[C.tipo](v) : v) : '');
 

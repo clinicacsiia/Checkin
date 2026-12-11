@@ -29,7 +29,7 @@ export function mapearCadastro(r: unknown) {
   const o = obj(r), docs = obj(o.docs), ct = obj(o.contatos), en = obj(o.endereco), cv = obj(o.convenio), pl = obj(cv.plano);
   const sexo = txt(o.sexo).toUpperCase().slice(0, 1);
   return {
-    pessoais: { nome: txt(o.nome), cpf: dig(docs.cpf), nascimento: dataIso(o.dt_nasc) ?? "", sexo: sexo === "M" || sexo === "F" ? sexo : "", mae: txt(o.mae), rg: txt(docs.rg) },
+    pessoais: { nome: txt(o.nome), cpf: dig(docs.cpf), nascimento: dataIso(o.dt_nasc) ?? "", sexo: sexo === "M" || sexo === "F" ? sexo : "", nome_social: txt(o.nome_social), mae: txt(o.mae), rg: txt(docs.rg) },
     contato: { celular: dig(ct.celular), telefone: dig(ct.telefone), email: txt(ct.email) },
     endereco: { cep: dig(en.cep), endereco: txt(en.endereco), numero: txt(en.numero), complemento: txt(en.complemento), bairro: txt(en.bairro), cidade: txt(en.cidade), uf: txt(en.uf).toUpperCase().slice(0, 2) },
     convenio: { operadora: txt(cv.nome), plano: txt(pl.nome ?? cv.plano_nome), matricula: txt(cv.matricula), validade: dataIso(cv.validade) ?? "" },
@@ -52,6 +52,7 @@ const texto = (max: number) => (v: string) => { const t = limpo(v, max + 1); ret
 /** Campos que a tela pode pedir para gravar → onde ficam no Klingo e como o valor é conferido. Qualquer outra chave é recusada (vira pendência). */
 export const REGRAS: Record<string, Regra> = {
   "pessoais.sexo": { caminho: ["sexo"], normalizar: (v) => (v === "M" || v === "F" ? v : null) },
+  "pessoais.nome_social": { caminho: ["nome_social"], normalizar: texto(60) },
   "pessoais.rg": { caminho: ["docs", "rg"], normalizar: texto(20) },
   "pessoais.mae": { caminho: ["mae"], normalizar: texto(120) },
   "contato.celular": { caminho: ["contatos", "celular"], normalizar: (v) => { const d = dig(v); return d.length === 11 && d[2] === "9" ? d : null; } },
@@ -77,7 +78,7 @@ export type Plano = { grava: Array<{ chave: string; valor: string; regra: Regra 
 export function planejar(alteracoes: Record<string, unknown>, liberados: Set<string>, gravaDireto: boolean): Plano {
   const plano: Plano = { grava: [], pendentes: [] };
   for (const [chave, bruto] of Object.entries(alteracoes)) {
-    if (!/^[a-z]+\.[a-z]+$/.test(chave)) continue;   // nunca devolve texto estranho da tela
+    if (!/^[a-z]+\.[a-z_]+$/.test(chave)) continue;   // nunca devolve texto estranho da tela
     const regra = REGRAS[chave];
     const valor = regra ? regra.normalizar(txt(bruto)) : null;
     if (!gravaDireto || !regra || !liberados.has(nomeEvento(chave)) || !valor) plano.pendentes.push(chave);
