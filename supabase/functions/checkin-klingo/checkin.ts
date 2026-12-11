@@ -86,7 +86,11 @@ export function planejar(alteracoes: Record<string, unknown>, liberados: Set<str
   return plano;
 }
 
-/** Monta o PUT /paciente só com os trechos que mudaram. O convênio leva o id/plano ATUAIS (lidos antes); sem eles o campo vai para a recepção. */
+const CAMPOS_ENDERECO = ["cep", "endereco", "numero", "complemento", "bairro", "cidade", "uf"];
+
+/** Monta o PUT /paciente só com os trechos que mudaram. O convênio leva o id/plano ATUAIS (lidos antes); sem eles o campo vai para a recepção.
+ *  ENDEREÇO: o Klingo SUBSTITUI o bloco `endereco` inteiro (provado em 11/12/2026: mandar só `endereco.endereco` apagou CEP, complemento e bairro).
+ *  Por isso, se qualquer campo do endereço muda, o bloco vai COMPLETO: o que já está no Klingo + a mudança. */
 export function montarCorpo(grava: Plano["grava"], atual: unknown): { corpo: Record<string, unknown>; semConvenio: string[] } {
   const corpo: Record<string, unknown> = {}; const semConvenio: string[] = [];
   const cv = obj(obj(atual).convenio), pl = obj(cv.plano);
@@ -96,6 +100,11 @@ export function montarCorpo(grava: Plano["grava"], atual: unknown): { corpo: Rec
     let no = corpo;
     for (const k of g.regra.caminho.slice(0, -1)) { no[k] = obj(no[k]); no = no[k] as Record<string, unknown>; }
     no[g.regra.caminho[g.regra.caminho.length - 1]] = g.valor;
+  }
+  if (corpo.endereco) {
+    const ant = obj(obj(atual).endereco), novo = corpo.endereco as Record<string, unknown>, cheio: Record<string, unknown> = {};
+    for (const k of CAMPOS_ENDERECO) { const v = k in novo ? novo[k] : txt(ant[k]); if (txt(v)) cheio[k] = v; }
+    corpo.endereco = cheio;
   }
   if (corpo.convenio) { const c = corpo.convenio as Record<string, unknown>; c.id = idConv; if (idPlano) c.id_plano = idPlano; }
   return { corpo, semConvenio };
@@ -162,7 +171,7 @@ async function confirmar(c: Record<string, unknown>, d: Deps): Promise<Resp> {
     else {
       let codigo = "", http: number | null = null, estado = "falha";
       try {
-        const atual = plano.grava.some((g) => g.regra.caminho[0] === "convenio") ? await d.api.paciente(s.klingo!) : null;
+        const atual = plano.grava.some((g) => g.regra.caminho[0] === "convenio" || g.regra.caminho[0] === "endereco") ? await d.api.paciente(s.klingo!) : null;
         const { corpo, semConvenio } = montarCorpo(plano.grava, atual);
         const vai = plano.grava.filter((g) => !semConvenio.includes(g.chave));
         pendentes.push(...semConvenio);
