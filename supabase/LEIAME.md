@@ -1,5 +1,42 @@
 # Banco e Edge Functions do Checkin
 
-**Nada aplicado ainda.** O Checkin usa o **mesmo projeto Supabase do webchat** (`nrvuynjwcgwpjdptkiay`). A verdade do banco está no repositório `clinicacsiia/webchat`, em `supabase/producao/`.
+O Checkin usa o **mesmo projeto Supabase do webchat** (`nrvuynjwcgwpjdptkiay`). A verdade do banco está no repositório `clinicacsiia/webchat`, em `supabase/producao/`.
 
-Quando a Fase 2 começar, cada mudança entra aqui como arquivo novo (`checkin-parteN-*.sql`, `functions/checkin-klingo/`), com fluxograma, versão e rollback no cabeçalho, e só é aplicada com o OK do dono. Desenho previsto em `docs/PLANO.md` §3.
+| Arquivo | O que é | Estado na produção (conferido em 06/12/2026) |
+|---|---|---|
+| `checkin-parte1-leitura.sql` | Fase 2: sessão de 15 min, limite de tentativas, eventos sem valores, chaves `checkin_*` | **Aplicado** (migrações `checkin_parte1a_tabelas` e `checkin_parte1b_funcoes`). Tudo **desligado** (`checkin_ligado = nao`) |
+| `checkin-parte2-filhos-gravacao.sql` | Fases 3 e 4: filhos do responsável (`app_filho`), sessão do filho, `checkin_operacao` (uma escrita por chave), `checkin_pendencia` (fila da recepção), `checkin_opcoes()`, chave `checkin_campos_gravaveis` | **Aplicado** (migração `checkin_parte2_filhos_gravacao`). Testado em Postgres 16 local (`testes/banco/`) |
+| `functions/checkin-klingo/` | Edge Function. v1 (Fase 2): identifica e lê. **v2 (neste repositório): filhos, `PUT /paciente` com leitura de volta, `POST /checkin`, pendências** | **v2 publicada** (`verify_jwt=false`, só a origem do GitHub Pages) |
+
+Cada mudança traz fluxograma, versão e rollback no cabeçalho. Desenho em `docs/PLANO.md` §3.
+Testes: `testes/banco/` (banco local), `node --experimental-strip-types supabase/functions/checkin-klingo/checkin.test.ts` (função) e `npm test` em `testes/` (telas).
+
+## Como ligar (só o dono)
+1. SQL Editor: https://supabase.com/dashboard/project/nrvuynjwcgwpjdptkiay/sql/new
+   ```sql
+   update public.config set valor = '<CPF só com dígitos do paciente de teste>' where chave = 'checkin_cpfs_teste';
+   update public.config set valor = 'teste' where chave = 'checkin_ligado';   -- 'sim' abre para todos; 'nao' desliga
+   ```
+2. Abrir a página com `?modo=real` (ex.: `https://clinicacsiia.github.io/Checkin/?modo=real`).
+3. Para desligar: `update public.config set valor = 'nao' where chave = 'checkin_ligado';`
+
+## Como a v2 entrou no ar (histórico) e como ligar por etapas
+1. Aplicar `checkin-parte2-filhos-gravacao.sql` (SQL Editor, ou migração `checkin_parte2_filhos_gravacao`). Só cria coisas novas e troca duas funções (`checkin_sessao_validar`, `checkin_limpar`); nada liga sozinho.
+2. Publicar `functions/checkin-klingo/` (todos os arquivos da pasta, `verify_jwt=false`).
+3. Ligar por etapas, medindo entre uma e outra (todas em `public.config`):
+
+| Etapa | Chave | Efeito |
+|---|---|---|
+| a | `checkin_ligado = teste` + `checkin_cpfs_teste` | Só o CPF de teste entra. Leitura + filhos. Nada é gravado: as correções e as chegadas viram **pendência** da recepção |
+| b | `checkin_grava_klingo = direto` | Grava **só** os campos de `checkin_campos_gravaveis` (hoje `contato_celular`, o único provado) e lê de volta. Campo que o Klingo ignorar vira pendência |
+| c | `checkin_faz_checkin = sim` | `POST /checkin` das marcações de HOJE (só com uma marcação real de hoje e a recepção avisada) |
+| d | `checkin_campos_gravaveis = contato_celular,contato_email,...` | Um campo por vez, depois de provar na Fase 0 |
+| e | `checkin_ligado = sim` | Abre para todos |
+
+Desligar qualquer etapa: voltar a chave para `nao`. A tela ajusta os avisos sozinha (ela lê `estado` do servidor).
+
+## Pendências da recepção
+`select public.checkin_pendencias_abertas();` (equipe) devolve, das últimas 24 h, **quais campos** e **quais números de marcação** faltam terminar (nunca valores nem nomes). `checkin_pendencia_resolver(id)` dá baixa. Falta só um botão no painel do webchat para chamar essas duas funções.
+
+## Estado das chaves em 06/12/2026 (conferido no banco)
+`checkin_ligado = sim`, `checkin_grava_klingo = direto`, `checkin_faz_checkin = sim`, `checkin_campos_gravaveis` com os 15 campos. **Ou seja, as etapas a–e já foram ligadas.** Pontos de atenção: só `contato_celular` estava provado na Fase 0 e o `POST /checkin` nunca foi provado num dia real; a função confere de volta (voucher/cadastro) e, se o Klingo não refletir, vira pendência da recepção em vez de "pronto". Para recuar: `update public.config set valor='nao' where chave in ('checkin_faz_checkin','checkin_grava_klingo');`.

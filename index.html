@@ -18,7 +18,6 @@
 <link rel="stylesheet" href="css/checkin.css?v=20261211a">
 </head>
 <body>
-<div id="faixaTeste" class="faixa-teste" hidden>AMBIENTE DE TESTE · dados fictícios</div>
 <div class="ck">
   <header class="topo">
     <img class="topo-logo" src="img/logo-csi-simbolo.svg" alt="" width="89" height="30">
@@ -29,8 +28,9 @@
   </header>
   <div id="app" class="ck" aria-live="polite"><noscript>Ative o JavaScript para fazer o check-in.</noscript></div>
 </div>
-<!-- Troca de integração: na Fase 2, integracao-simulada.js dá lugar a integracao-real.js (mesmo contrato). -->
-<script src="js/integracao-simulada.js?v=20261211a"></script>
+<!-- Integração REAL: Edge Function checkin-klingo; quem liga ou desliga é o servidor (chaves checkin_*). -->
+<script src="js/integracao-real.js?v=20261211a"></script>
+<script src="js/ilustracoes.js?v=20261211a"></script>
 <script src="js/checkin.js?v=20261211a"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 
 Check-in do paciente na chegada: identificação por CPF + nascimento, marcações de hoje, conferência e correção do cadastro, gravação no Klingo e registro da chegada.
 
-**Estado (03/12/2026): protótipo visual com dados fictícios, sem rede.** Nada aqui fala com o Klingo nem com o banco.
+**Estado (06/12/2026):** a tela abre a integração **real** por padrão (Edge Function `checkin-klingo` v2, banco das partes 1 e 2 aplicado). Quem liga ou desliga é o servidor (chaves `checkin_*`; hoje **ligado para todos**, gravação direta e check-in pela API). Com `?modo=simulado` abre o protótipo com dados fictícios e sem rede. Detalhes e pontos de atenção em `supabase/LEIAME.md`.
 
 | Para | Leia |
 |---|---|
@@ -11,11 +11,11 @@ Check-in do paciente na chegada: identificação por CPF + nascimento, marcaçõ
 | Cada campo da tela do Klingo e de onde vem | `docs/campos-cadastro.md` |
 | O que depende do dono | `docs/pendencias-do-dono.md` |
 
-## Abrir o protótipo
-Abra `index.html` no navegador (ou o endereço do GitHub Pages, depois de ligado). Teste com CPF **529.982.247-25** e nascimento **20/05/1990**; qualquer outro CPF válido mostra "não encontrado". Na confirmação, o "Nome da mãe" simula um campo que o Klingo não grava (vai para a recepção).
+## Abrir
+Abra a página publicada (https://clinicacsiia.github.io/Checkin/). Só produção: não há modo de teste na tela.
 
 ## Arquivos
 - `index.html`, `manifest.webmanifest`, ícones e `img/` (logos da CSI, iguais aos do webchat)
 - `css/csi.css` (tokens do design system CSI) e `css/checkin.css` (etapas, nos moldes da pré-marcação)
-- `js/checkin.js` (só a tela) e `js/integracao-simulada.js` (dados fictícios; contrato da integração real no cabeçalho)
+- `js/checkin.js` (só a tela) e `js/integracao-real.js` (chama a Edge Function `checkin-klingo`)
 - `testes/` (Playwright: `npm install && npm test`)
