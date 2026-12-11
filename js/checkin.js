@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261206a';
+  const VERSAO = '20261211b';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -58,6 +58,7 @@
       { id: 'cpf', rotulo: 'CPF', tipo: 'cpf', so_leitura: 'Usado para confirmar quem é você.' },
       { id: 'nascimento', rotulo: 'Data de nascimento', tipo: 'data', so_leitura: 'Usada para confirmar quem é você.' },
       { id: 'sexo', rotulo: 'Sexo', tipo: 'sexo' },
+      { id: 'nome_social', rotulo: 'Nome social (se tiver)', tipo: 'texto', largo: true, max: 60 },
       { id: 'rg', rotulo: 'RG', tipo: 'texto', max: 20 },
       { id: 'mae', rotulo: 'Nome da mãe', tipo: 'texto', largo: true, max: 120 },
     ] },
@@ -82,6 +83,8 @@
       { id: 'validade', rotulo: 'Validade da carteirinha', tipo: 'data' },
     ] },
   ];
+  // Regra da clínica: só dá para continuar com tudo preenchido, menos Telefone fixo (e Convênio, que particular não tem).
+  for (const G of GRUPOS) if (G.id !== 'convenio') for (const C of G.campos) if (C.id !== 'telefone' && C.id !== 'nome_social') C.obrigatorio = true;
   const campoDe = (chave) => { const [g, c] = chave.split('.'); const G = GRUPOS.find((x) => x.id === g); return { G, C: G && G.campos.find((x) => x.id === c) }; };
   const exibir = (C, v) => (v ? (mostrar[C.tipo] ? mostrar[C.tipo](v) : v) : '');
 
@@ -93,6 +96,13 @@
   const NOMES = { identificacao: 'Identificação', quem: 'Quem vai ser atendido', marcacoes: 'Marcações de hoje', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
 
   function ir(etapa) { E.etapa = etapa; E.erro = ''; desenhar(); }
+
+  // Campos obrigatórios ainda vazios: [{G, C}]
+  function faltando() {
+    const f = [];
+    for (const G of GRUPOS) for (const C of G.campos) if (C.obrigatorio && !String(E.atual[G.id][C.id] || '').trim()) f.push({ G, C });
+    return f;
+  }
 
   function alteracoes() {
     const a = {};
@@ -292,16 +302,19 @@
   function tabelaGrupo(G, comAntes) {
     return h('table', { class: 'ck-dados' }, h('tbody', {}, G.campos.map((C) => {
       const v = E.atual[G.id][C.id] || '', antes = E.original[G.id][C.id] || '', mudou = !C.so_leitura && v !== antes;
-      return h('tr', { class: mudou ? 'mudou' : null },
+      const falta = C.obrigatorio && !v;
+      return h('tr', { class: mudou ? 'mudou' : falta ? 'falta' : null },
         h('td', {}, C.rotulo),
         h('td', {}, comAntes && mudou ? h('span', { class: 'ck-antes' }, exibir(C, antes) || '(vazio)') : null,
-          v ? h('b', {}, exibir(C, v)) : h('span', { class: 'vazio' }, 'não informado'),
+          v ? h('b', {}, exibir(C, v)) : h('span', { class: 'vazio' }, falta ? 'falta preencher' : 'não informado'),
           C.id === 'validade' && v && v < hojeIso() ? h('span', { class: 'ck-badge vencida' }, 'vencida') : null));
     })));
   }
 
   function telaConferir() {
     const n = Object.keys(alteracoes()).length;
+    const f = faltando(), nomes = f.map(({ C }) => C.rotulo).join(', ');
+    const soRecepcao = f.some(({ C }) => C.so_leitura);
     return {
       conteudo: [cena('conferir', 'Desenho de uma pilha de cartões de cadastro com um visto'), h('h1', {}, 'Confira seus dados'),
         h('p', { class: 'sub' }, 'É assim que seu cadastro está na clínica. Se algo estiver errado ou faltando, toque em Corrigir.'),
@@ -309,8 +322,9 @@
           h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, G.ic), h('h2', { id: 'g-' + G.id }, G.titulo),
             h('button', { class: 'ck-link', type: 'button', 'aria-label': 'Corrigir ' + G.titulo, onclick: () => { E.grupo = G.id; ir('corrigir'); } }, 'Corrigir')),
           tabelaGrupo(G, true))),
+        f.length ? h('p', { class: 'ck-aviso', role: 'alert' }, `Para continuar, falta preencher: ${nomes}. Toque em Corrigir no quadro correspondente.` + (soRecepcao ? ' O que você não puder alterar aqui, peça na recepção.' : '')) : null,
         n ? h('p', { class: 'ck-info' }, `${n} ${n === 1 ? 'alteração' : 'alterações'} para enviar.`) : null],
-      botoes: rodape(h('button', { class: 'ck-bt', type: 'button', onclick: () => ir('confirmar') }, n ? 'Revisar e confirmar' : 'Está tudo certo')),
+      botoes: rodape(h('button', { class: 'ck-bt', type: 'button', disabled: f.length > 0, onclick: () => { if (!faltando().length) ir('confirmar'); } }, n ? 'Revisar e confirmar' : 'Está tudo certo')),
     };
   }
 
@@ -367,6 +381,7 @@
   }
 
   function telaConfirmar() {
+    if (faltando().length) { E.etapa = 'conferir'; return telaConferir(); }
     const a = alteracoes(), chaves = Object.keys(a);
     const resumo = chaves.length
       ? h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, '✏️'), h('h2', {}, 'O que vai mudar no seu cadastro')),

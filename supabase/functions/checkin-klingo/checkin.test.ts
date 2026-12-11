@@ -122,6 +122,12 @@ await t("convênio: leva o id/plano ATUAIS; sem id do convênio vai para a recep
   const g = planejar({ "convenio.matricula": "abc 123", "convenio.validade": "31/12/2027" }, new Set(["convenio_matricula", "convenio_validade"]), true);
   assert.deepEqual(g.pendentes, []); assert.deepEqual(planejar({ "convenio.validade": "31/02/2027" }, new Set(["convenio_validade"]), true).pendentes, ["convenio.validade"], "data que não existe");
   assert.deepEqual(montarCorpo(g.grava, { convenio: { id: "01", id_plano: "05" } }).corpo, { convenio: { matricula: "ABC 123", validade: "2027-12-31", id: "01", id_plano: "05" } });
+  assert.deepEqual(montarCorpo(planejar({ "pessoais.nome_social": "joana" }, new Set(["pessoais_nome_social"]), true).grava, null).corpo, { nome_social: "JOANA" });
+  // endereço: o Klingo substitui o bloco inteiro, então o PUT leva o que já existe + a mudança (nada some)
+  const e = planejar({ "endereco.numero": "10" }, new Set(["endereco_numero"]), true);
+  assert.deepEqual(montarCorpo(e.grava, { endereco: { cep: "41925790", endereco: "RUA X", complemento: "AP 1", bairro: "CENTRO", cidade: "", uf: "BA", extra: "ignorado" } }).corpo,
+    { endereco: { cep: "41925790", endereco: "RUA X", numero: "10", complemento: "AP 1", bairro: "CENTRO", uf: "BA" } });
+  assert.deepEqual(montarCorpo(e.grava, null).corpo, { endereco: { numero: "10" } }, "sem leitura prévia manda só a mudança");
   assert.deepEqual(montarCorpo(g.grava, { convenio: {} }).semConvenio, ["convenio.matricula", "convenio.validade"]);
 });
 

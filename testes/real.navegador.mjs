@@ -38,9 +38,25 @@ async function ateConfirmar(celular) {
   if (celular) {
     await page.getByRole('button', { name: 'Corrigir Contato' }).click();
     await page.fill('#f-celular', ''); await page.type('#f-celular', celular);
+    await page.fill('#f-email', 'teste@exemplo.com');   // e-mail também é obrigatório
     await page.getByRole('button', { name: 'Salvar' }).click();
   }
-  await page.getByRole('button', { name: /Revisar e confirmar|Está tudo certo/ }).click();
+  const seguir = page.getByRole('button', { name: /Revisar e confirmar|Está tudo certo/ });
+  // regra: só continua com tudo preenchido (menos telefone fixo e convênio). O cadastro fictício vem incompleto.
+  assert.ok(await seguir.isDisabled(), 'com campo obrigatório vazio não continua');
+  const aviso = await page.locator('.ck-aviso').innerText();
+  assert.match(aviso, /RG/); assert.doesNotMatch(aviso, /Telefone fixo|Operadora|Plano/);
+  const preencher = async (grupo, campos) => {
+    await page.getByRole('button', { name: 'Corrigir ' + grupo }).click();
+    for (const [id, v] of Object.entries(campos)) await page.fill('#f-' + id, v);
+    await page.getByRole('button', { name: 'Salvar' }).click();
+  };
+  await preencher('Dados pessoais', { rg: '1234567', mae: 'mãe de teste' });
+  assert.ok(await seguir.isDisabled(), 'ainda faltam número, complemento e bairro');
+  if (!celular) await preencher('Contato', { email: 'teste@exemplo.com' });
+  await preencher('Endereço', { numero: '10', complemento: 'casa', bairro: 'Centro' });
+  assert.ok(await seguir.isEnabled(), 'tudo preenchido libera');
+  await seguir.click();
 }
 try {
   await page.goto(url);
@@ -75,7 +91,7 @@ try {
   assert.match(fim, /procure a recepção e diga que você chegou/); assert.doesNotMatch(fim, /será chamado pelo nome/);
   assert.match(fim, /número da marcação: 7/);
   assert.equal(ultimoConfirmar.manter, true, 'responsável com filhos mantém a sessão');
-  assert.deepEqual(ultimoConfirmar.alteracoes, { 'contato.celular': '71988887777' });
+  assert.equal(ultimoConfirmar.alteracoes['contato.celular'], '71988887777'); assert.equal(ultimoConfirmar.alteracoes['pessoais.rg'], '1234567');
 
   // ---- tudo ligado e confirmado pelo servidor: AÍ SIM "Chegada registrada"
   await page.getByRole('button', { name: 'Atender outro filho' }).click();
