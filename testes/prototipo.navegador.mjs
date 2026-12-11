@@ -59,6 +59,12 @@ try {
   assert.doesNotMatch(await page.locator('main').innerText(), /\bnull\b/);
   await foto('4-conferir');
 
+  // regra: só continua com tudo preenchido (menos telefone fixo). O cadastro fictício tem RG, mãe, número e complemento vazios.
+  const seguir = page.getByRole('button', { name: /Revisar e confirmar|Está tudo certo/ });
+  assert.ok(await seguir.isDisabled(), 'com campo obrigatório vazio não continua');
+  assert.match(await page.locator('.ck-aviso').innerText(), /RG.*Nome da mãe.*Número.*Complemento/);
+  assert.doesNotMatch(await page.locator('.ck-aviso').innerText(), /Telefone fixo/);
+
   // corrigir contato: celular inválido, depois válido
   await page.getByRole('button', { name: 'Corrigir Contato' }).click();
   await page.fill('#f-celular', '');
@@ -77,7 +83,16 @@ try {
   assert.equal(await page.locator('#f-cpf').getAttribute('readonly'), '');
   await page.fill('#f-mae', 'mãe de teste');
   await page.getByRole('button', { name: 'Salvar' }).click();
-  await page.getByText('2 alterações para enviar').waitFor();
+  assert.match(await page.locator('.ck-campo .msg').first().innerText(), /obrigatório/, 'RG vazio bloqueia salvar');
+  await page.fill('#f-rg', '1234567');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  assert.ok(await seguir.isDisabled(), 'ainda faltam número e complemento');
+  await page.getByRole('button', { name: 'Corrigir Endereço' }).click();
+  await page.fill('#f-numero', '10');
+  await page.fill('#f-complemento', 'casa');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  assert.ok(await seguir.isEnabled(), 'tudo preenchido libera');
+  await page.getByText(/\d+ alterações para enviar/).waitFor();
 
   await page.getByRole('button', { name: 'Revisar e confirmar' }).click();
   const confirmar = page.getByRole('button', { name: 'Confirmar check-in' });
@@ -87,7 +102,7 @@ try {
   await confirmar.click();
 
   await page.getByRole('heading', { name: 'Chegada registrada' }).waitFor();
-  assert.match(await page.locator('main').innerText(), /Atualizado no cadastro: Celular/);
+  assert.match(await page.locator('main').innerText(), /Atualizado no cadastro: .*Celular/);
   assert.match(await page.locator('main').innerText(), /recepção vai conferir com você: Nome da mãe/);
   assert.doesNotMatch(await page.locator('main').innerText(), /\bnull\b/);
   await foto('7-pronto');

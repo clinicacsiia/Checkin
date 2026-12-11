@@ -43,6 +43,8 @@
 .ck-dados td:first-child { color: var(--csi-text-secondary); width: 40%; padding-right: 8px; }
 .ck-dados .vazio { color: var(--csi-text-muted); font-style: italic; }
 .ck-dados .mudou { background: #fff8e1; }
+.ck-dados .falta { background: #fdecea; }
+.ck-dados .falta .vazio { color: #8c1d18; font-weight: 700; font-style: normal; }
 .ck-antes { display: block; color: var(--csi-text-muted); text-decoration: line-through; font-size: 13.5px; }
 
 /* Formulário */
