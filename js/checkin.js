@@ -2,7 +2,8 @@
  * FLUXOGRAMA: entrada (toques e digitação do paciente) -> validação (formato: CPF, datas, celular, CEP, e-mail)
  *   -> lógica (etapas: início > identificação > marcações > conferir > corrigir > confirmar > pronto; só a TELA, sem regra de negócio)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; ver o contrato em js/integracao-simulada.js)
- * Versão 1.1 — 14/12/2026 / Mudança: tudo precisa ser preenchido (ou marcado "não tenho"), campos que o Klingo não tem, etapa de documentos.
+ * Versão 1.2 — 14/12/2026 / Mudança: funciona com a integração real (motivo 'desligado', chegada que a recepção registra, encerrar a sessão, faixa de teste).
+ *   (1.1 — 14/12/2026: tudo precisa ser preenchido (ou marcado "não tenho"), campos que o Klingo não tem, etapa de documentos.)
  *   (1.0 — 03/12/2026: primeira versão, protótipo visual.)
  *
  * Nada é guardado no aparelho (nem localStorage): ao recarregar, começa do zero. O cadastro e as fotos ficam só na memória desta página
@@ -10,7 +11,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261214a';
+  const VERSAO = '20261214b';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -229,7 +230,7 @@
       if (!r.ok) {
         E.ocupado = false;
         // 'divergente' e 'nao_encontrado' recebem a MESMA mensagem: não revelar quem tem cadastro.
-        E.erro = { bloqueado: 'Muitas tentativas. Procure a recepção.', pre_cadastro: 'Seu cadastro ainda está incompleto no sistema. Procure a recepção.', erro: 'O sistema da clínica não respondeu. Tente de novo ou procure a recepção.' }[r.motivo]
+        E.erro = { desligado: 'O check-in pelo celular ainda não está liberado. Procure a recepção.', bloqueado: 'Muitas tentativas. Procure a recepção.', pre_cadastro: 'Seu cadastro ainda está incompleto no sistema. Procure a recepção.', erro: 'O sistema da clínica não respondeu. Tente de novo ou procure a recepção.' }[r.motivo]
           || 'Não encontramos esse CPF com essa data de nascimento. Confira os dados ou procure a recepção.';
         return desenhar();
       }
@@ -513,9 +514,10 @@
   function telaPronto() {
     const r = E.resultado || { gravados: [], pendentes: [], salvos: [], checkin: [] };
     const okCheckin = r.checkin.filter((c) => c.ok).map((c) => c.id);
-    const falhou = r.checkin.filter((c) => !c.ok).map((c) => c.id);
+    const falhou = r.checkin.filter((c) => !c.ok && c.motivo !== 'desligado').map((c) => c.id);
+    const recepcaoRegistra = r.checkin.some((c) => !c.ok && c.motivo === 'desligado');   // a chegada ainda é registrada pela recepção
     const levar = docsPendentes().filter((d) => (E.docEstado[d.chave] || {}).estado !== 'enviado');
-    const tudoOk = !r.pendentes.length && !falhou.length && !levar.length;
+    const tudoOk = !r.pendentes.length && !falhou.length && !levar.length && !recepcaoRegistra;
     const nomeCampo = (k) => campoDe(k).C?.rotulo || k;
     return {
       conteudo: [
@@ -525,6 +527,9 @@
           h('p', {}, tudoOk ? 'Aguarde: você será chamado pelo nome.' : 'Quase tudo certo. Passe na recepção para terminar.')),
         okCheckin.length ? h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('h2', {}, 'Suas marcações')),
           ...E.marcacoes.filter((m) => okCheckin.includes(m.id)).map((m) => h('p', { class: 'ck-info' }, h('span', { class: 'ck-num' }, String(m.id)), ` · ${m.hora} · ${m.procedimento} `, h('span', { class: 'ck-badge ok' }, 'chegada registrada')))) : null,
+        recepcaoRegistra ? h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('h2', {}, 'Suas marcações')),
+          h('p', { class: 'ck-info' }, 'Diga seu nome na recepção: ela registra a sua chegada. Se pedirem, o número da marcação é:'),
+          ...E.marcacoes.filter((m) => r.checkin.some((c) => c.id === m.id)).map((m) => h('p', { class: 'ck-info' }, h('span', { class: 'ck-num' }, String(m.id)), ` · ${m.hora} · ${m.procedimento}`))) : null,
         r.gravados.length ? h('p', { class: 'ck-info' }, '✓ Atualizado no cadastro: ' + r.gravados.map(nomeCampo).join(', ') + '.') : null,
         (r.salvos || []).length ? h('p', { class: 'ck-info' }, '✓ Guardado no sistema da CSI: ' + r.salvos.map(nomeCampo).join(', ') + '.') : null,
         r.pendentes.length ? h('p', { class: 'ck-aviso' }, 'A recepção vai conferir com você: ' + r.pendentes.map(nomeCampo).join(', ') + '.') : null,
@@ -535,6 +540,7 @@
   }
 
   function recomecar() {
+    if (E.sessao && API.encerrar) API.encerrar(E.sessao);   // fecha a sessão no servidor (importante em tablet compartilhado)
     for (const k of Object.keys(E.docEstado)) soltarPrevia(k);
     Object.assign(E, { etapa: 'inicio', sessao: null, marcacoes: [], escolhidas: new Set(), original: null, atual: null, naoTem: new Set(), naoTemOrig: new Set(), docs: [], docEstado: {}, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, formNt: null, errosForm: null });
     desenhar();
@@ -543,6 +549,6 @@
   if (!API) { raiz.textContent = 'Integração não carregada.'; return; }
   document.documentElement.dataset.versao = VERSAO;
   const faixa = document.getElementById('faixaTeste');
-  if (faixa) { faixa.hidden = API.modo !== 'simulada'; faixa.textContent = `AMBIENTE DE TESTE · dados fictícios · v${VERSAO}`; }
+  if (faixa) { faixa.hidden = !(API.modo === 'simulada' || API.ambiente === 'teste'); faixa.textContent = API.modo === 'simulada' ? `AMBIENTE DE TESTE · dados fictícios · v${VERSAO}` : `AMBIENTE DE TESTE · só pacientes autorizados · v${VERSAO}`; }
   desenhar();
 })();

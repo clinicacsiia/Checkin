@@ -17,6 +17,6 @@ Abra `index.html` no navegador (ou o endereço do GitHub Pages, depois de ligado
 ## Arquivos
 - `index.html`, `manifest.webmanifest`, ícones e `img/` (logos da CSI, iguais aos do webchat)
 - `css/csi.css` (tokens do design system CSI) e `css/checkin.css` (etapas, nos moldes da pré-marcação)
-- `js/checkin.js` (só a tela) e `js/integracao-simulada.js` (dados fictícios; contrato da integração real no cabeçalho)
+- `js/checkin.js` (só a tela), `js/integracao-simulada.js` (dados fictícios; contrato da integração real no cabeçalho), `js/integracao-real.js` (chama a função do Supabase) e `js/config.js` (escolhe `simulada` ou `real`; hoje `simulada`)
 - `supabase/` (rascunho SQL da ficha, pendências e documentos; **não aplicado**)
 - `testes/` (Playwright: `npm install && npm test`)
