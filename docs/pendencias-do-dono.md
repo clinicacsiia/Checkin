@@ -1,6 +1,6 @@
 # O que depende do dono
 
-Atualizado em 03/12/2026.
+Atualizado em 14/12/2026.
 
 | # | Pendência | Por que trava | Link |
 |---|---|---|---|
@@ -9,4 +9,8 @@ Atualizado em 03/12/2026.
 | 3 | Decidir: **celular do paciente (QR) ou tablet da recepção** | Muda a tela inicial e a segurança | `PLANO.md` §5 |
 | 4 | Decidir: gravar no Klingo **direto ou com aprovação** da recepção | Fase 3 | `PLANO.md` §5 |
 | 5 | Ligar o GitHub Pages deste repositório (Settings > Pages > branch `main`, pasta `/`) | Para abrir o protótipo no celular | https://github.com/clinicacsiia/Checkin/settings/pages |
-| 6 | Perguntar ao suporte do Klingo se há rota para **Cartão SUS, órgão expedidor e nome social** | Hoje esses campos ficam só com a recepção | — |
+| 6 | Perguntar ao suporte do Klingo se há rota para **Cartão SUS, órgão expedidor e nome social** | Hoje esses campos ficam só no programa (a recepção não os vê no Klingo) | — |
+| 7 | **Aprovar o rascunho do banco** (`supabase/checkin-parte1-ficha-e-documentos.sql`): tabelas da ficha, pendências, regras e documentos, tudo desligado por padrão | Sem isso, a Fase 2 não guarda nada | https://supabase.com/dashboard/project/nrvuynjwcgwpjdptkiay |
+| 8 | Definir **por quantos dias guardar os documentos** (rascunho: 30) e **quem na equipe pode abrir** | LGPD: foto de documento é dado sensível de identidade | — |
+| 9 | Com a recepção, **confirmar quais documentos cada marcação pede** (lista de exemplo em `docs/campos-cadastro.md`): ex.: pedido médico para todo exame? guia só para quais convênios? | A tela pede o que a regra mandar | — |
+| 10 | Conferir os **textos "Não tenho"** e a **lista de tipos de logradouro** da tela | Aparecem para o paciente | `js/checkin.js` |

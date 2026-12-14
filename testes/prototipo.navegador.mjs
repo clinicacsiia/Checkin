@@ -1,5 +1,5 @@
 // Percorre o protótipo (integração simulada, dados fictícios): identificação com erro e com acerto, marcações,
-// correção do celular e do nome da mãe, confirmação e tela final. Falha se houver erro no console da página.
+// preenchimento obrigatório (com "não tenho"), campos que o Klingo não tem, envio de documentos, confirmação e tela final. Falha se houver erro no console da página.
 // Uso: npm test (dentro de testes/). Screenshots em testes/saida/ (fora do git).
 import { createRequire } from 'node:module';
 // require (e não import) para achar também o Playwright instalado globalmente (NODE_PATH).
@@ -57,40 +57,105 @@ try {
   assert.match(await titulo(), /Confira seus dados/);
   assert.ok(await page.locator('.ck-badge.vencida').isVisible(), 'carteirinha vencida sinalizada');
   assert.doesNotMatch(await page.locator('main').innerText(), /\bnull\b/);
+  // tudo precisa estar preenchido: o cadastro de teste tem campos vazios, então não deixa seguir
+  assert.match(await page.locator('.ck-aviso').first().innerText(), /Faltam 9 campos/);
+  assert.equal(await page.getByRole('button', { name: 'Está tudo certo' }).count(), 0);
+  assert.ok(await page.getByRole('button', { name: 'Preencher o que falta (9)' }).isVisible());
+  assert.ok(await page.getByText('guardado só na CSI').first().isVisible(), 'campo que o Klingo não tem é avisado');
   await foto('4-conferir');
 
-  // corrigir contato: celular inválido, depois válido
-  await page.getByRole('button', { name: 'Corrigir Contato' }).click();
+  // Dados pessoais: salvar vazio mostra erro em cada campo obrigatório
+  await page.getByRole('button', { name: 'Preencher Dados pessoais' }).click();
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  assert.match(await page.locator('.ck-campo .msg').first().innerText(), /Preencha ou marque/);
+  assert.equal(await page.locator('.ck-campo .msg').count(), 4, 'nome social, RG, Cartão SUS e mãe');
+  // "não tenho" libera o campo; o órgão do RG só aparece quando há RG
+  assert.ok(await page.locator('#f-orgao_rg').isHidden(), 'órgão do RG escondido sem RG');
+  await page.check('#nt-nome_social');
+  assert.ok(await page.locator('#f-nome_social').isDisabled());
+  await page.type('#f-rg', '1234567');
+  assert.ok(await page.locator('#f-orgao_rg').isVisible(), 'órgão do RG aparece com RG');
+  await page.type('#f-cartao_sus', '123');
+  await page.fill('#f-mae', 'mãe de teste');
+  await page.getByRole('button', { name: 'Salvar' }).click();   // falta o órgão do RG e o SUS está incompleto
+  const msgs = await page.locator('.ck-campo .msg').allInnerTexts();
+  assert.ok(msgs.some((m) => /Cartão SUS tem 15/.test(m)) && msgs.some((m) => /obrigatório/i.test(m)), msgs.join('|'));
+  await page.fill('#f-cartao_sus', '');
+  await page.type('#f-cartao_sus', '123456789012345');
+  assert.equal(await page.inputValue('#f-cartao_sus'), '123 4567 8901 2345');
+  await page.type('#f-orgao_rg', 'ssp/ba');
+  await foto('5-preencher');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByText('Faltam 5 campos').waitFor();
+
+  // Contato: celular inválido, depois válido; telefone "não tenho"; redes sociais
+  await page.getByRole('button', { name: 'Preencher Contato' }).click();
   await page.fill('#f-celular', '');
   await page.type('#f-celular', '7133334444');
+  await page.check('#nt-telefone');
+  await page.type('#f-redes_sociais', '@paciente.teste');
   await page.getByRole('button', { name: 'Salvar' }).click();
   assert.match(await page.locator('.ck-campo .msg').first().innerText(), /Celular/);
   await page.fill('#f-celular', '');
   await page.type('#f-celular', '71988887777');
   assert.equal(await page.inputValue('#f-celular'), '(71) 98888-7777');
   assert.equal(await page.locator('.ck-campo .msg').count(), 0, 'erro some ao digitar');
-  await foto('5-corrigir');
+  assert.equal(await page.inputValue('#f-redes_sociais'), '@paciente.teste', 'redes sociais mantém minúsculas');
   await page.getByRole('button', { name: 'Salvar' }).click();
 
-  // corrigir nome da mãe (a simulação faz o Klingo "não gravar")
-  await page.getByRole('button', { name: 'Corrigir Dados pessoais' }).click();
-  assert.equal(await page.locator('#f-cpf').getAttribute('readonly'), '');
-  await page.fill('#f-mae', 'mãe de teste');
+  // Endereço: o tipo de logradouro é lista; número e complemento "não tenho"
+  await page.getByRole('button', { name: 'Preencher Endereço' }).click();
+  await page.selectOption('#f-tipo_logradouro', 'RUA');
+  await page.check('#nt-numero');
+  await page.check('#nt-complemento');
   await page.getByRole('button', { name: 'Salvar' }).click();
-  await page.getByText('2 alterações para enviar').waitFor();
+  await page.getByText('Está tudo certo').or(page.getByRole('button', { name: 'Continuar' })).first().waitFor();
+  assert.equal(await page.locator('.ck-badge.falta').count(), 0, 'nenhum cartão com falta');
+  assert.match(await page.locator('main').innerText(), /Não tenho telefone fixo/);
+  assert.doesNotMatch(await page.locator('main').innerText(), /Falta preencher/);
+  await foto('6-conferir-completo');
 
-  await page.getByRole('button', { name: 'Revisar e confirmar' }).click();
+  // Documentos pedidos pelas marcações
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('heading', { name: 'Seus documentos' }).waitFor();
+  assert.equal(await page.locator('.ck-doc').count(), 3, 'documento com foto, carteirinha e pedido do exame');
+  assert.match(await page.locator('main').innerText(), /Já temos no sistema[\s\S]*Autorização \(guia\) do convênio/);
+  const continuar = page.getByRole('button', { name: 'Continuar' });
+  assert.ok(await continuar.isDisabled(), 'sem responder os documentos não segue');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const doc = (c) => page.locator(`.ck-doc[data-chave="${c}"]`);
+  await doc('identidade').locator('input[type=file]').setInputFiles({ name: 'rg-teste.png', mimeType: 'image/png', buffer: png });
+  await doc('identidade').getByText('Recebido').waitFor();
+  assert.ok(await doc('identidade').locator('img').isVisible(), 'prévia da foto');
+  await doc('carteirinha').getByRole('button', { name: 'Levo na recepção' }).click();
+  await doc('pedido:900001').locator('input[type=file]').setInputFiles({ name: 'pedido.txt', mimeType: 'text/plain', buffer: Buffer.from('oi') });
+  await doc('pedido:900001').getByText('Envie uma foto (JPG, PNG) ou um PDF.').waitFor();
+  assert.ok(await continuar.isDisabled());
+  await doc('pedido:900001').locator('input[type=file]').setInputFiles({ name: 'pedido.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 teste') });
+  await doc('pedido:900001').getByText('Recebido').waitFor();
+  await foto('7-documentos');
+  await continuar.click();
+
+  // Confirmar: o que vai ao Klingo, o que fica só na CSI e os documentos
+  await page.getByRole('heading', { name: 'Confirmar' }).waitFor();
+  const resumo = await page.locator('main').innerText();
+  assert.match(resumo, /O que vai mudar no seu cadastro[\s\S]*Nome da mãe[\s\S]*Celular/);
+  assert.match(resumo, /Guardado só na CSI[\s\S]*Cartão SUS[\s\S]*123 4567 8901 2345/);
+  assert.match(resumo, /Documentos[\s\S]*Carteirinha do convênio[\s\S]*levo na recepção/);
   const confirmar = page.getByRole('button', { name: 'Confirmar check-in' });
   assert.ok(await confirmar.isDisabled(), 'sem aceite não confirma');
   await page.getByRole('checkbox').check();
-  await foto('6-confirmar');
+  await foto('8-confirmar');
   await confirmar.click();
 
   await page.getByRole('heading', { name: 'Chegada registrada' }).waitFor();
-  assert.match(await page.locator('main').innerText(), /Atualizado no cadastro: Celular/);
-  assert.match(await page.locator('main').innerText(), /recepção vai conferir com você: Nome da mãe/);
-  assert.doesNotMatch(await page.locator('main').innerText(), /\bnull\b/);
-  await foto('7-pronto');
+  const fim = await page.locator('main').innerText();
+  assert.match(fim, /Atualizado no cadastro: RG, Celular\./, 'só o que o paciente mexeu vai ao Klingo (abrir o Endereço e salvar sem mudar nada não conta)');
+  assert.match(fim, /Guardado no sistema da CSI: .*Nome social.*Órgão que emitiu o RG.*Cartão SUS/);
+  assert.match(fim, /recepção vai conferir com você: Nome da mãe/);
+  assert.match(fim, /Leve à recepção: Carteirinha do convênio/);
+  assert.doesNotMatch(fim, /\bnull\b/);
+  await foto('9-pronto');
 
   await page.getByRole('button', { name: 'Concluir' }).click();
   assert.match(await titulo(), /Faça seu check-in/);

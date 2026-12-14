@@ -24,7 +24,7 @@ Check-in do paciente na chegada à clínica: ele se identifica, **confere e corr
 ## Arquitetura
 - Site estático (GitHub Pages), HTML + CSS + JavaScript puro, sem build. Mesmo padrão do webchat.
 - `js/checkin.js` = só a tela (etapas, formulário, validação de formato). **Nenhuma regra de negócio.**
-- `js/integracao-simulada.js` = dados fictícios e regras, **sem rede**. É o único ponto a trocar pela integração real (`js/integracao-real.js`), que chamará funções do banco e Edge Functions; o navegador **nunca** fala direto com o Klingo nem guarda o token do Klingo.
+- `js/integracao-simulada.js` = dados fictícios e regras (inclusive **quais documentos cada marcação pede**, `REGRAS_DOCUMENTO`), **sem rede**. É o único ponto a trocar pela integração real (`js/integracao-real.js`), que chamará funções do banco e Edge Functions; o navegador **nunca** fala direto com o Klingo nem guarda o token do Klingo.
 - Banco e Edge Functions novas: arquivos em `supabase/` com fluxograma, versão e rollback no cabeçalho, como no webchat. Nada é aplicado na produção sem o OK do dono.
 
 ## Regras do Klingo (não negociáveis)
@@ -37,9 +37,10 @@ Check-in do paciente na chegada à clínica: ele se identifica, **confere e corr
 
 ## Dados de paciente (LGPD)
 - Este repositório é **público**: nunca versionar nome, CPF, telefone, e-mail, endereço ou print com dado real. Dados de exemplo são **fictícios** e óbvios (ex.: "PACIENTE DE TESTE").
-- Não guardar o cadastro do Klingo no banco: ler na hora, mostrar, gravar no Klingo. No banco fica só **quais campos** mudaram e quando (sem os valores).
+- Não guardar o cadastro do Klingo no banco: ler na hora, mostrar, gravar no Klingo. Do que existe no Klingo, no banco fica só **quais campos** mudaram e quando (sem os valores).
+- **Exceção decidida pelo dono (14/12/2026):** o paciente preenche tudo, mesmo o que o Klingo não tem, e **o programa guarda**: (a) `checkin_ficha` com os campos que não existem no Klingo (nome social, órgão do RG, Cartão SUS, redes sociais, tipo de logradouro) e os "não tenho" (só os nomes); (b) `checkin_pendencia` com o valor que o Klingo recusou, só até a recepção resolver; (c) `checkin_documento` com as fotos/PDF enviadas, com prazo de guarda. Tudo com RLS sem policy (só função/Edge Function), identificado por `cpf_hash`, nunca o CPF puro, e com chave de desligamento em `public.config`. Não ampliar essa lista sem o OK do dono.
 - Na produção, por padrão ler só estrutura, contagens, tempos e erros técnicos. Texto de conversa de paciente é proibido.
-- Nada de dado de paciente em log, resposta de erro, commit ou página publicada.
+- Nada de dado de paciente em log, resposta de erro, commit ou página publicada. Arquivo de documento: nunca em log, nunca no Klingo, nunca em localStorage/cache do aparelho; só na memória da página até enviar.
 
 ## Testes
 - `testes/`: `npm install` e `npm test` (Playwright, com o Chromium já instalado). O teste abre o protótipo, percorre as etapas com dados fictícios e falha se houver erro no console.
