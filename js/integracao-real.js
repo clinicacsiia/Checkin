@@ -26,9 +26,9 @@
   window.CSI_CHECKIN_INTEGRACAO = {
     modo: 'real',
 
-    /** O que está ligado no servidor: {modo: nao|teste|sim, grava: nao|direto, faz_checkin: nao|sim}. Falha = tudo desligado. */
+    /** O que está ligado no servidor: {modo: nao|teste|sim, grava: nao|direto, faz_checkin: nao|sim, campos: ['contato_celular', …] (campos que o Klingo aceita gravar; ausente = servidor antigo)}. Falha = tudo desligado. */
     async estado() {
-      try { const j = await chamar({ acao: 'estado' }); return j.ok ? { modo: j.modo, grava: j.grava, faz_checkin: j.faz_checkin } : { modo: 'nao', grava: 'nao', faz_checkin: 'nao' }; }
+      try { const j = await chamar({ acao: 'estado' }); return j.ok ? { modo: j.modo, grava: j.grava, faz_checkin: j.faz_checkin, campos: Array.isArray(j.campos) ? j.campos : undefined } : { modo: 'nao', grava: 'nao', faz_checkin: 'nao' }; }
       catch (e) { return { modo: 'nao', grava: 'nao', faz_checkin: 'nao' }; }
     },
 

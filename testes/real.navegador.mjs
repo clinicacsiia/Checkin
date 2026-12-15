@@ -124,6 +124,25 @@ try {
   await page.reload();
   await page.getByRole('button', { name: 'Começar' }).waitFor();
   assert.equal(await page.locator('#faixaTeste').count(), 0);
+  // ---- só se cobra e só se corrige o que o Klingo aceita gravar: servidor libera só o celular
+  comFilhos = false; ambiente = { modo: 'sim', grava: 'direto', faz_checkin: 'sim', campos: ['contato_celular'] };
+  await page.reload();
+  await page.getByRole('button', { name: 'Começar' }).click();
+  await ident('52998224725', '20051990');
+  await page.getByText('Marcação nº').waitFor();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  assert.ok(await page.getByRole('button', { name: /Revisar e confirmar|Está tudo certo/ }).isEnabled(), 'RG, mãe, e-mail e endereço vazios não bloqueiam: o Klingo não grava');
+  assert.equal(await page.locator('.ck-aviso').count(), 0, 'sem aviso de "falta preencher"');
+  await page.getByRole('button', { name: 'Corrigir Endereço' }).click();
+  assert.equal(await page.locator('#f-bairro').getAttribute('readonly'), '', 'campo que o Klingo não grava fica só leitura');
+  assert.match(await page.locator('main').innerText(), /só a recepção altera/);
+  assert.ok(await page.locator('#f-uf').isDisabled(), 'seleção também trava');
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('button', { name: 'Corrigir Contato' }).click();
+  assert.equal(await page.locator('#f-celular').getAttribute('readonly'), null, 'celular (liberado) continua editável');
+  assert.equal(await page.locator('#f-email').getAttribute('readonly'), '', 'e-mail (não liberado) fica só leitura');
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+
   assert.ok(pedidos.includes('filhos') && pedidos.includes('escolher') && pedidos.includes('estado'));
   assert.deepEqual(erros, [], 'erros no console: ' + erros.join(' | '));
   console.log('PASS integração real: filhos, avisos honestos, chegada só quando confirmada, sem faixa de teste');

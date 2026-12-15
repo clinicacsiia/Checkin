@@ -17,6 +17,8 @@ O paciente chega à clínica, lê o QR code da recepção (ou usa o tablet da re
 | 6. Confirmar | Resumo do que **vai mudar no Klingo** (antes → depois) + "Confirmo que os dados estão corretos" | — |
 | 7. Pronto | "Chegada registrada" + número de cada marcação + "aguarde ser chamado" | `PUT /paciente`, leitura de volta, `POST /checkin` |
 
+**Dado faltando só bloqueia se o Klingo aceita gravar.** Com a gravação direta ligada, a tela pergunta ao servidor quais campos estão em `checkin_campos_gravaveis` (`estado().campos`, só nomes de campo). Só esses são cobrados quando vazios e só esses podem ser corrigidos. Os demais aparecem na tela como só leitura, com o aviso "só a recepção altera", e nunca impedem o paciente de continuar. Sem a lista (servidor antigo ou gravação desligada), vale a regra de antes.
+
 Se algo falhar (Klingo fora do ar, campo não gravado, pré-cadastro sem CPF no Klingo), a tela **nunca** diz "pronto": mostra "Procure a recepção" com o número da marcação, e a recepção vê a pendência.
 
 ## 3. Arquitetura

@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261211b';
+  const VERSAO = '20261215a';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -86,6 +86,14 @@
   // Regra da clínica: só dá para continuar com tudo preenchido, menos Telefone fixo (e Convênio, que particular não tem).
   for (const G of GRUPOS) if (G.id !== 'convenio') for (const C of G.campos) if (C.id !== 'telefone' && C.id !== 'nome_social') C.obrigatorio = true;
   const campoDe = (chave) => { const [g, c] = chave.split('.'); const G = GRUPOS.find((x) => x.id === g); return { G, C: G && G.campos.find((x) => x.id === c) }; };
+  // Só se cobra e só se deixa corrigir o que o Klingo aceita gravar. Com a gravação direta ligada, o servidor diz quais campos são (estado().campos);
+  // o resto fica só para a recepção: aparece na tela, mas não bloqueia nem pede correção. Sem a lista (servidor antigo ou gravação desligada), vale a regra de antes.
+  const AVISO_RECEPCAO = 'Este dado só a recepção altera. Se estiver errado, avise na recepção.';
+  function trava(G, C) {
+    if (C.so_leitura) return C.so_leitura;
+    const lista = E.opcoes.campos;
+    return E.opcoes.grava === 'direto' && Array.isArray(lista) && !lista.includes(`${G.id}_${C.id}`) ? AVISO_RECEPCAO : '';
+  }
   const exibir = (C, v) => (v ? (mostrar[C.tipo] ? mostrar[C.tipo](v) : v) : '');
 
   // ---------- estado ----------
@@ -100,14 +108,14 @@
   // Campos obrigatórios ainda vazios: [{G, C}]
   function faltando() {
     const f = [];
-    for (const G of GRUPOS) for (const C of G.campos) if (C.obrigatorio && !String(E.atual[G.id][C.id] || '').trim()) f.push({ G, C });
+    for (const G of GRUPOS) for (const C of G.campos) if (C.obrigatorio && !trava(G, C) && !String(E.atual[G.id][C.id] || '').trim()) f.push({ G, C });
     return f;
   }
 
   function alteracoes() {
     const a = {};
     for (const G of GRUPOS) for (const C of G.campos) {
-      if (C.so_leitura) continue;
+      if (trava(G, C)) continue;
       const antes = E.original[G.id][C.id] || '', depois = E.atual[G.id][C.id] || '';
       if (antes !== depois) a[`${G.id}.${C.id}`] = depois;
     }
@@ -301,8 +309,8 @@
 
   function tabelaGrupo(G, comAntes) {
     return h('table', { class: 'ck-dados' }, h('tbody', {}, G.campos.map((C) => {
-      const v = E.atual[G.id][C.id] || '', antes = E.original[G.id][C.id] || '', mudou = !C.so_leitura && v !== antes;
-      const falta = C.obrigatorio && !v;
+      const v = E.atual[G.id][C.id] || '', antes = E.original[G.id][C.id] || '', mudou = !trava(G, C) && v !== antes;
+      const falta = C.obrigatorio && !trava(G, C) && !v;
       return h('tr', { class: mudou ? 'mudou' : falta ? 'falta' : null },
         h('td', {}, C.rotulo),
         h('td', {}, comAntes && mudou ? h('span', { class: 'ck-antes' }, exibir(C, antes) || '(vazio)') : null,
@@ -314,7 +322,6 @@
   function telaConferir() {
     const n = Object.keys(alteracoes()).length;
     const f = faltando(), nomes = f.map(({ C }) => C.rotulo).join(', ');
-    const soRecepcao = f.some(({ C }) => C.so_leitura);
     return {
       conteudo: [cena('conferir', 'Desenho de uma pilha de cartões de cadastro com um visto'), h('h1', {}, 'Confira seus dados'),
         h('p', { class: 'sub' }, 'É assim que seu cadastro está na clínica. Se algo estiver errado ou faltando, toque em Corrigir.'),
@@ -322,14 +329,14 @@
           h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, G.ic), h('h2', { id: 'g-' + G.id }, G.titulo),
             h('button', { class: 'ck-link', type: 'button', 'aria-label': 'Corrigir ' + G.titulo, onclick: () => { E.grupo = G.id; ir('corrigir'); } }, 'Corrigir')),
           tabelaGrupo(G, true))),
-        f.length ? h('p', { class: 'ck-aviso', role: 'alert' }, `Para continuar, falta preencher: ${nomes}. Toque em Corrigir no quadro correspondente.` + (soRecepcao ? ' O que você não puder alterar aqui, peça na recepção.' : '')) : null,
+        f.length ? h('p', { class: 'ck-aviso', role: 'alert' }, `Para continuar, falta preencher: ${nomes}. Toque em Corrigir no quadro correspondente.`) : null,
         n ? h('p', { class: 'ck-info' }, `${n} ${n === 1 ? 'alteração' : 'alterações'} para enviar.`) : null],
       botoes: rodape(h('button', { class: 'ck-bt', type: 'button', disabled: f.length > 0, onclick: () => { if (!faltando().length) ir('confirmar'); } }, n ? 'Revisar e confirmar' : 'Está tudo certo')),
     };
   }
 
-  function validar(C, v) {
-    if (C.so_leitura) return '';
+  function validar(G, C, v) {
+    if (trava(G, C)) return '';
     if (!v) return C.obrigatorio ? 'Campo obrigatório.' : '';
     if (C.tipo === 'fone') { const d = dig(v); return (C.id === 'celular' ? d.length === 11 && d[2] === '9' : d.length === 10 || d.length === 11) ? '' : (C.id === 'celular' ? 'Celular com DDD: (71) 99999-9999.' : 'Telefone com DDD.'); }
     if (C.tipo === 'cep') return dig(v).length === 8 ? '' : 'O CEP tem 8 números.';
@@ -346,11 +353,12 @@
       if (C.tipo === 'sexo' || C.tipo === 'uf') {
         const opcoes = C.tipo === 'sexo' ? [['', 'Escolha'], ['F', 'Feminino'], ['M', 'Masculino']] : [['', 'Escolha'], ...UFS.map((u) => [u, u])];
         return h('div', { class: 'ck-campo' + (C.largo ? ' largo' : '') }, h('label', { for: 'f-' + C.id }, C.rotulo),
-          h('select', { id: 'f-' + C.id, name: C.id }, opcoes.map(([val, txt]) => h('option', { value: val, selected: val === (E.form && C.id in E.form ? E.form[C.id] : v) }, txt))));
+          h('select', { id: 'f-' + C.id, name: C.id, disabled: trava(G, C) ? true : null, 'aria-describedby': trava(G, C) ? 'f-' + C.id + '-a' : null }, opcoes.map(([val, txt]) => h('option', { value: val, selected: val === (E.form && C.id in E.form ? E.form[C.id] : v) }, txt))),
+          trava(G, C) ? h('small', { id: 'f-' + C.id + '-a', }, trava(G, C)) : null);
       }
       const tipoInput = { cpf: ['numeric', 'cpf'], data: ['numeric', 'data'], fone: ['tel', 'fone'], cep: ['numeric', 'cep'], email: ['email', null] }[C.tipo] || [null, null];
-      return campoTexto({ id: C.id, rotulo: C.rotulo, largo: C.largo, max: C.max, readonly: !!C.so_leitura, ajuda: C.so_leitura || null,
-        inputmode: tipoInput[0], mascara: C.so_leitura ? null : tipoInput[1], type: C.tipo === 'email' ? 'email' : 'text',
+      return campoTexto({ id: C.id, rotulo: C.rotulo, largo: C.largo, max: C.max, readonly: !!trava(G, C), ajuda: trava(G, C) || null,
+        inputmode: tipoInput[0], mascara: trava(G, C) ? null : tipoInput[1], type: C.tipo === 'email' ? 'email' : 'text',
         autocomplete: { celular: 'tel', email: 'email', cep: 'postal-code', endereco: 'address-line1', cidade: 'address-level2' }[C.id],
         valor: E.form && C.id in E.form ? E.form[C.id] : exibir(C, v), erro: erros[C.id] });
     });
@@ -365,15 +373,15 @@
   function salvarGrupo(G, form) {
     const lido = {}, erros = {};
     for (const C of G.campos) {
-      if (C.so_leitura) continue;
+      if (trava(G, C)) continue;
       const bruto = String(form.elements[C.id].value || '').trim();
       lido[C.id] = bruto;
-      const e = validar(C, bruto);
+      const e = validar(G, C, bruto);
       if (e) erros[C.id] = e;
     }
     if (Object.keys(erros).length) { E.form = lido; E.errosForm = erros; desenhar(); const p = raiz.querySelector('[aria-invalid="true"]'); if (p) p.focus(); return; }
     for (const C of G.campos) {
-      if (C.so_leitura) continue;
+      if (trava(G, C)) continue;
       const v = lido[C.id];
       E.atual[G.id][C.id] = ['cpf', 'fone', 'cep'].includes(C.tipo) ? dig(v) : C.tipo === 'data' ? dataIso(v) : C.tipo === 'email' ? v.toLowerCase() : C.tipo === 'texto' ? v.toUpperCase() : v;
     }

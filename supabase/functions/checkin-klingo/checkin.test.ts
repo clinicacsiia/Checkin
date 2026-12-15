@@ -198,7 +198,7 @@ await t("escolher eu: volta ao responsável", async () => {
   assert.deepEqual((await tratar({ acao: "escolher", sessao: TOKEN, filho: "eu" }, d())).corpo, { ok: true });
   assert.ok(chamadas.some((c) => c.startsWith("checkin_sessao_filho") && c.includes('"p_filho":null')));
 });
-await t("estado: o que está ligado, sem a lista de campos nem dado de ninguém", async () => { assert.deepEqual((await tratar({ acao: "estado" }, d({ checkin_opcoes: { modo: "teste", grava: "direto", campos: ["x_y"] } }))).corpo, { ok: true, modo: "teste", grava: "direto", faz_checkin: "nao" }); });
+await t("estado: o que está ligado e os nomes dos campos liberados, sem dado de ninguém", async () => { assert.deepEqual((await tratar({ acao: "estado" }, d({ checkin_opcoes: { modo: "teste", grava: "direto", campos: ["contato_celular", "<script>"] } }))).corpo, { ok: true, modo: "teste", grava: "direto", faz_checkin: "nao", campos: ["contato_celular"] }); });
 await t("erro do Klingo vira resposta genérica", async () => {
   const quebra: any = { ...api(), login: async () => { throw new Error("CPF 52998224725 deu erro"); } };
   const r = await tratar({ acao: "cadastro", sessao: TOKEN }, { rpc: bd(), api: quebra, hoje: () => "x" });

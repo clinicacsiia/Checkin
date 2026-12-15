@@ -252,9 +252,9 @@ export async function tratar(c: Record<string, unknown>, d: Deps): Promise<Resp>
       await d.rpc("checkin_evento_gravar", { p_token: c.sessao, p_tipo: "leitura", p_campos: [] });
       return ok({ cadastro: cad });
     }
-    if (acao === "estado") {   // o que está ligado (a tela mostra avisos honestos); nenhum dado de paciente
+    if (acao === "estado") {   // o que está ligado (a tela mostra avisos honestos) e quais campos o Klingo aceita gravar (só nomes de campo); nenhum dado de paciente
       const o = obj((await d.rpc("checkin_opcoes", {})).data);
-      return ok({ modo: ["sim", "teste"].includes(txt(o.modo)) ? txt(o.modo) : "nao", grava: txt(o.grava) === "direto" ? "direto" : "nao", faz_checkin: txt(o.faz_checkin) === "sim" ? "sim" : "nao" });
+      return ok({ modo: ["sim", "teste"].includes(txt(o.modo)) ? txt(o.modo) : "nao", grava: txt(o.grava) === "direto" ? "direto" : "nao", faz_checkin: txt(o.faz_checkin) === "sim" ? "sim" : "nao", campos: (Array.isArray(o.campos) ? o.campos : []).map(txt).filter((k) => /^[a-z]+_[a-z_]+$/.test(k)) });
     }
     if (acao === "filhos") {
       const f = obj((await d.rpc("checkin_filhos_listar", { p_token: c.sessao })).data);
