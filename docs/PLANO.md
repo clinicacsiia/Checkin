@@ -41,12 +41,16 @@ O programa também funciona como **distribuidor de senha**: o paciente avisa que
 - Como o paciente já digitou CPF + nascimento, **o nome não é pedido** (decisão do dono, 17/12/2026). Só em "Não tenho CPF" o nome é obrigatório, porque ali nada mais identifica a pessoa.
 - Para a equipe, a conferência na fase real é: `GET /paciente/cpf` com o CPF informado (acha o cadastro ou não) e comparação do nascimento, no servidor. Busca por nome no Klingo só pela recepção, na tela do Klingo.
 
-### O Klingo tem senha própria? (conferido na documentação em 17/12/2026)
-**Parece que sim, mas nunca foi testado.** No swagger, `GET /recepcoes?cnes=…` devolve cada recepção com a lista `senhas` ("senhas que podem ser retiradas nessa recepção"): cada tipo de senha tem `id`, `nome` (ex.: "Atendimento"), `preferencial` (sim/não) e um `link` descrito como **"Link para Geração da Senha (POST)"**. É o mesmo desenho do print da recepção (recepção + preferencial). O que **não** está documentado: o endereço desse POST, o que ele recebe e devolve, e se funciona sem marcação.
-- Não há rota `senha` nem `ficha` no swagger: o endereço só aparece dentro da resposta de `/recepcoes`.
-- Duas provas anteriores do webchat discordam sobre `/recepcoes`: `docs/api-em-todo-o-processo.md` (13/11) diz **403, o token do chat não tem permissão**; o `GUIA-COMPLETO.md` lista recepções com **200**. Falta confirmar.
-- O webhook do Klingo tem os eventos `CHAMADA` (com o local) e `FIM-ATENDIMENTO`: se a senha for do Klingo, a chamada dele poderia avisar nosso sistema.
-- **Se isso funcionar,** o paciente sem marcação receberia a senha **do próprio Klingo**, e a recepção chamaria pelo painel que já usa (nossa fila passaria a ser só o espelho). **Se não,** vale o desenho abaixo (fila nossa). Próximo passo: o dono autorizar um teste só de leitura de `GET /recepcoes` (catálogo, sem dado de paciente) e perguntar ao suporte do Klingo.
+### O Klingo tem senha própria? (conferido na documentação e na API real em 17/12/2026)
+**A API prevê a senha, mas hoje o Klingo da CSI não tem nenhuma senha liberada para a API.** No swagger, `GET /recepcoes?cnes=…` devolve cada recepção com a lista `senhas` ("senhas que podem ser retiradas nessa recepção"): cada tipo de senha teria `id`, `nome`, `preferencial` e um `link` descrito como "Link para Geração da Senha (POST)". O endereço desse POST não está no swagger (só aparece dentro da resposta de `/recepcoes`).
+
+**Leitura real feita em 17/12/2026** (só catálogo, sem dado de paciente, pela função pública `klingo-agendamento`, ação `catalogo` / `recepcoes`):
+- Resposta **200** com 3 recepções: **RECEPÇÃO 1** (id 2), **RECEPÇÃO 2** (id 3) e **RECEPÇÃO 3** (id 4). Em todas, `senhas` veio **vazio** (`[]`), `sigla` e `id_externo` nulos.
+- Então **não há tipo de senha (nem comum, nem preferencial) configurado para retirada pela API**. Sem isso não existe `link` para gerar a senha.
+- O `cnes` é obrigatório na rota, mas a unidade da CSI tem `cnes` nulo: com `"0"` o Klingo respondeu **403** e com `"1"` respondeu **200**, ou seja, o valor não parece ser conferido de verdade. A leitura de 13/11 (403 por permissão) não se repete: hoje funciona.
+- Não foi tentado gerar senha nenhuma (seria escrita no Klingo).
+
+**Consequência:** hoje o desenho da fila nossa (abaixo) continua sendo o caminho. A senha do Klingo só entra se o **suporte do Klingo liberar tipos de senha na recepção para a API** e explicar o POST (se funciona sem marcação, e se a chamada aparece no painel deles). O webhook `CHAMADA` do Klingo poderia então avisar nosso sistema.
 
 ### Ordem de chamada (regra proposta, **depende do OK do dono**)
 Preferenciais antes dos comuns; dentro de cada grupo, por hora de chegada (a senha é só o rótulo). A posição mostrada ao paciente ("pessoas na sua frente") muda se chegar um preferencial depois dele.
