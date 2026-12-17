@@ -1,8 +1,10 @@
 // Percorre o protótipo (integração simulada, dados fictícios):
-//  1. COM agendamento: identificação com erro e com acerto, marcações, correção, confirmação e senha;
-//  2. SEM agendamento: validação, senha preferencial, repetir o mesmo cadastro (mesma senha);
-//  3. cadastro não achado: "Pegar senha mesmo assim" sem digitar o nome de novo; o paciente nunca vê o resultado da busca;
-//  4. ordem da fila na tela da equipe (preferenciais primeiro) e "É a sua vez!" no celular do paciente.
+// Ninguém escolhe "com" ou "sem" agendamento: o sistema descobre pelas marcações de hoje.
+//  1. com marcação: identificação com erro e com acerto, marcações, correção, confirmação e senha;
+//  2. cadastro sem marcação hoje: a senha sai como "sem agendamento", automaticamente;
+//  3. "Não tenho CPF": sexo e nome, senha preferencial, repetir o mesmo cadastro (mesma senha);
+//  4. cadastro não achado: "Pegar senha mesmo assim" sem digitar o nome de novo; o paciente nunca vê o resultado da busca;
+//  5. ordem da fila na tela da equipe (preferenciais primeiro) e "É a sua vez!" no celular do paciente.
 // Falha se houver erro no console da página. Uso: npm test (dentro de testes/). Screenshots em testes/saida/ (fora do git).
 import { createRequire } from 'node:module';
 // require (e não import) para achar também o Playwright instalado globalmente (NODE_PATH).
@@ -26,7 +28,6 @@ const titulo = () => page.locator('h1').first().innerText();
 const senha = () => page.locator('.ck-senha .num').innerText();
 const corpo = () => page.locator('main').innerText();
 const digitar = async (sel, txt) => { await page.fill(sel, ''); await page.type(sel, txt); };
-const modo = (txt) => page.locator('.ck-modo-bt').getByText(txt, { exact: true });
 
 async function comecar() {
   await page.goto(pathToFileURL(path.join(raiz, 'index.html')).href);
@@ -35,9 +36,10 @@ async function concluir() {
   await page.getByRole('button', { name: 'Concluir' }).click();
   assert.match(await titulo(), /Faça seu check-in/);
 }
-// Caminho "Não tenho agendamento" pelo botão da tela inicial.
+// Caminho "Não tenho CPF" (sexo e nome), a partir da tela inicial.
 async function semAgendamento({ nome, sexo, cpf = '', nasc = '', pref = false }) {
-  await page.getByRole('button', { name: /Não tenho agendamento/ }).click();
+  await page.getByRole('button', { name: 'Começar' }).click();
+  await page.getByRole('button', { name: 'Não tenho CPF' }).click();
   assert.match(await titulo(), /Pegue sua senha/);
   await page.getByLabel(sexo).check();
   await digitar('#f-nome', nome);
@@ -52,13 +54,13 @@ try {
   await comecar();
   assert.match(await titulo(), /check-in/i);
   assert.ok(await page.locator('#faixaTeste').isVisible(), 'faixa de teste visível');
-  assert.equal(await page.locator('.ck-op').count(), 2, 'duas opções: com e sem agendamento');
+  assert.equal(await page.locator('.ck-op').count(), 0, 'ninguém escolhe com ou sem agendamento');
+  assert.equal(await page.getByText(/Não tenho agendamento/).count(), 0);
   await foto('1-inicio');
 
   // ---------- 1. COM agendamento ----------
-  await page.getByRole('button', { name: /Tenho agendamento/ }).click();
+  await page.getByRole('button', { name: 'Começar' }).click();
   assert.match(await titulo(), /Quem está chegando/);
-  assert.equal(await modo('Tenho agendamento').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.getByText('Não achou seu cadastro?').count(), 0, 'o cartão "não achou" só aparece depois de uma tentativa');
 
   // CPF inválido
@@ -121,8 +123,9 @@ try {
   await foto('7-pronto');
   await concluir();
 
-  // ---------- 2. SEM agendamento ----------
-  await page.getByRole('button', { name: /Não tenho agendamento/ }).click();
+  // ---------- 3. "Não tenho CPF" ----------
+  await page.getByRole('button', { name: 'Começar' }).click();
+  await page.getByRole('button', { name: 'Não tenho CPF' }).click();
   await page.getByRole('button', { name: 'Pegar senha', exact: true }).click();
   assert.match(await page.locator('.ck-campo .msg').first().innerText(), /nome e sobrenome/);
   assert.match(await page.locator('.ck-sexo .msg').innerText(), /Escolha/);
@@ -143,11 +146,11 @@ try {
   await foto('10-senha-preferencial');
   await concluir();
 
-  // CPF e nascimento digitados em "Tenho agendamento" passam para "Não tenho agendamento" (e a senha repetida é a mesma)
-  await page.getByRole('button', { name: /Tenho agendamento/ }).click();
+  // CPF e nascimento já digitados passam para "Não tenho CPF" (e a senha repetida é a mesma)
+  await page.getByRole('button', { name: 'Começar' }).click();
   await digitar('#f-cpf', '39053344705');
   await digitar('#f-nasc', '10101985');
-  await modo('Não tenho agendamento').click();
+  await page.getByRole('button', { name: 'Não tenho CPF' }).click();
   assert.match(await titulo(), /Pegue sua senha/);
   assert.equal(await page.inputValue('#f-cpf'), '390.533.447-05', 'CPF já digitado passou para o outro modo');
   assert.equal(await page.inputValue('#f-nasc'), '10/10/1985');
@@ -163,9 +166,25 @@ try {
   assert.match(await corpo(), /Você já tinha uma senha hoje/);
   await concluir();
 
-  // ---------- 3. cadastro não achado: sem digitar o nome de novo ----------
-  for (const [cpf, nasc, esperada] of [['11144477735', '01011980', 'C004'], ['52998224725', '01011990', 'C005']]) {
-    await page.getByRole('button', { name: /Tenho agendamento/ }).click();
+  // ---------- 2. cadastro sem marcação hoje: vira "sem agendamento" sozinho ----------
+  await page.getByRole('button', { name: 'Começar' }).click();
+  await digitar('#f-cpf', '12345678909');
+  await digitar('#f-nasc', '10101985');
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByText('Não achamos marcação para hoje').waitFor();
+  await foto('3b-sem-marcacao');
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Está tudo certo' }).click();
+  await page.getByLabel(/Confirmo que sou o paciente/).check();
+  await page.getByRole('button', { name: 'Confirmar check-in' }).click();
+  await page.getByRole('heading', { name: 'Senha retirada' }).waitFor();
+  assert.equal(await senha(), 'C004');
+  assert.match(await corpo(), /sem agendamento/);
+  await concluir();
+
+  // ---------- 4. cadastro não achado: sem digitar o nome de novo ----------
+  for (const [cpf, nasc, esperada] of [['11144477735', '01011980', 'C005'], ['52998224725', '01011990', 'C006']]) {
+    await page.getByRole('button', { name: 'Começar' }).click();
     await digitar('#f-cpf', cpf);
     await digitar('#f-nasc', nasc);
     await page.getByRole('button', { name: 'Continuar' }).click();
@@ -179,26 +198,27 @@ try {
     await concluir();
   }
 
-  // ---------- 4. fila na tela da equipe ----------
+  // ---------- 5. fila na tela da equipe ----------
   await page.getByRole('button', { name: 'Tela da equipe (só no teste)' }).click();
   assert.match(await titulo(), /Fila de chegada/);
   const ordem = () => page.locator('.ck-linha .ck-num').allInnerTexts();
-  assert.deepEqual(await ordem(), ['P002', 'C001', 'C003', 'C004', 'C005'], 'preferencial primeiro; depois por hora de chegada');
+  assert.deepEqual(await ordem(), ['P002', 'C001', 'C003', 'C004', 'C005', 'C006'], 'preferencial primeiro; depois por hora de chegada');
   const t = await page.locator('.ck-fila').innerText();
   assert.match(t, /Com agendamento/);
   assert.match(t, /Identidade conferida/);
+  assert.match(t, /PACIENTE SEM MARCACAO DE TESTE\s+Sem agendamento/, 'quem não tinha marcação aparece como sem agendamento');
   assert.match(t, /CPF existe, mas o nascimento não confere/);
   assert.match(t, /Cadastro não localizado/);
   await foto('11-equipe');
   await page.getByRole('button', { name: 'Chamar o próximo' }).click();
   assert.match(await page.locator('.ck-linha.chamado').innerText(), /P002[\s\S]*CHAMADO/);
   await page.getByRole('button', { name: 'Atendido P002' }).click();
-  assert.deepEqual(await ordem(), ['C001', 'C003', 'C004', 'C005']);
+  assert.deepEqual(await ordem(), ['C001', 'C003', 'C004', 'C005', 'C006']);
   await page.getByRole('button', { name: 'Voltar' }).click();
 
   // "É a sua vez!" chega à tela do paciente quando a equipe chama
   await semAgendamento({ nome: 'Ana de Teste', sexo: 'Feminino', pref: true });
-  assert.equal(await senha(), 'P006');
+  assert.equal(await senha(), 'P007');
   await page.evaluate(() => window.CSI_CHECKIN_INTEGRACAO.equipe.chamarProximo());
   await page.getByRole('button', { name: 'Atualizar minha posição' }).click();
   await page.getByText('É a sua vez!').waitFor();
@@ -207,7 +227,7 @@ try {
 
   // tablet / tela larga (como a recepção do Klingo)
   await page.setViewportSize({ width: 1100, height: 700 });
-  await page.getByRole('button', { name: /Não tenho agendamento/ }).click();
+  await page.getByRole('button', { name: 'Começar' }).click();
   await foto('13-largo');
 
   assert.deepEqual(erros, [], 'erros no console');

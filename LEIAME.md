@@ -1,6 +1,6 @@
 # Checkin CSI
 
-Check-in do paciente na chegada, **com ou sem agendamento**: identificação por CPF + nascimento, marcações de hoje, conferência e correção do cadastro, gravação no Klingo, registro da chegada e **senha** para a equipe chamar na ordem (preferencial à frente).
+Check-in do paciente na chegada (o sistema descobre sozinho se há agendamento hoje): identificação por CPF + nascimento, marcações de hoje, conferência e correção do cadastro, gravação no Klingo, registro da chegada e **senha** para a equipe chamar na ordem (preferencial à frente).
 
 **Estado (17/12/2026): protótipo visual com dados fictícios, sem rede.** Nada aqui fala com o Klingo nem com o banco.
 
@@ -12,7 +12,7 @@ Check-in do paciente na chegada, **com ou sem agendamento**: identificação por
 | O que depende do dono | `docs/pendencias-do-dono.md` |
 
 ## Abrir o protótipo
-Abra `index.html` no navegador (ou o endereço do GitHub Pages, depois de ligado). Teste com CPF **529.982.247-25** e nascimento **20/05/1990**; qualquer outro CPF válido mostra "não encontrado". Na confirmação, o "Nome da mãe" simula um campo que o Klingo não grava (vai para a recepção). "Não tenho agendamento" pede sexo e nome; se o CPF + nascimento não acharem, aparece **Pegar senha mesmo assim**. A "Tela da equipe (só no teste)" mostra a ordem de chamada.
+Abra `index.html` no navegador (ou o endereço do GitHub Pages, depois de ligado). Teste com CPF **529.982.247-25** e nascimento **20/05/1990** (tem 2 marcações hoje) ou CPF **123.456.789-09** e nascimento **10/10/1985** (cadastro sem marcação: a senha sai como "sem agendamento"). Qualquer outro CPF válido mostra "não encontrado" e oferece **Pegar senha mesmo assim**. Na confirmação, o "Nome da mãe" simula um campo que o Klingo não grava (vai para a recepção). "Não tenho CPF" pede sexo e nome. A "Tela da equipe (só no teste)" mostra a ordem de chamada.
 
 ## Arquivos
 - `index.html`, `manifest.webmanifest`, ícones e `img/` (logos da CSI, iguais aos do webchat)

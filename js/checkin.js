@@ -3,8 +3,8 @@
  *   -> lógica (COM agendamento: início > identificação > marcações > conferir > corrigir > confirmar > pronto;
  *      SEM agendamento (ou cadastro não achado): início > senha > pronto; só a TELA, sem regra de negócio)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; ver o contrato em js/integracao-simulada.js)
- * Versão 1.1 — 17/12/2026 / Mudança: "Tenho agendamento" e "Não tenho agendamento", senha de chegada, preferencial,
- *   "Pegar senha mesmo assim" quando o cadastro não é achado (sem pedir o nome de novo), tela da equipe de teste.
+ * Versão 1.1 — 17/12/2026 / Mudança: senha de chegada (com ou sem agendamento, decidido sozinho pelas marcações de hoje), preferencial,
+ *   "Pegar senha mesmo assim" quando o cadastro não é achado (sem pedir o nome de novo), "Não tenho CPF", tela da equipe de teste.
  * Versão 1.0 — 03/12/2026 / Mudança: primeira versão (protótipo visual).
  *
  * Nada é guardado no aparelho (nem localStorage): ao recarregar, começa do zero. O cadastro fica só na memória desta página.
@@ -139,33 +139,25 @@
       conteudo: [h('div', { class: 'ck-hero' },
         h('img', { src: 'img/logo-csi.svg', alt: 'CSI - Clínica de Saúde e Imagem', width: 180, height: 60 }),
         h('h1', {}, 'Faça seu check-in'),
-        h('p', { class: 'sub' }, 'Avise que você chegou e pegue sua senha. Você será chamado na ordem de chegada.'),
-        h('div', { class: 'ck-lista ck-escolha' },
-          h('button', { class: 'ck-op', type: 'button', onclick: () => irModo('com') },
-            h('span', { class: 'ic', 'aria-hidden': 'true' }, '📅'), h('span', { class: 'tx' }, h('b', {}, 'Tenho agendamento'), h('small', {}, 'Confira seus dados e avise que chegou'))),
-          h('button', { class: 'ck-op', type: 'button', onclick: () => irModo('sem') },
-            h('span', { class: 'ic', 'aria-hidden': 'true' }, '🎫'), h('span', { class: 'tx' }, h('b', {}, 'Não tenho agendamento'), h('small', {}, 'Pegue uma senha e aguarde ser chamado')))),
+        h('p', { class: 'sub' }, 'Avise que você chegou e pegue sua senha. O sistema confere sozinho se você tem atendimento marcado hoje.'),
+        h('ol', { class: 'ck-passos' },
+          h('li', {}, h('span', { class: 'n' }, '1'), 'Informe seu CPF e sua data de nascimento'),
+          h('li', {}, h('span', { class: 'n' }, '2'), 'Confira seus dados e suas marcações de hoje (se tiver)'),
+          h('li', {}, h('span', { class: 'n' }, '3'), 'Pegue sua senha e aguarde ser chamado')),
         h('p', { class: 'ck-info' }, 'Seus dados são usados só para o seu atendimento na CSI e não ficam guardados neste aparelho.'),
         API.equipe ? h('button', { class: 'ck-link', type: 'button', onclick: () => ir('equipe') }, 'Tela da equipe (só no teste)') : null)],
-      botoes: null,
+      botoes: rodape(h('button', { class: 'ck-bt', type: 'button', onclick: () => ir('identificacao') }, 'Começar')),
     };
   }
 
-  // Vai para a primeira tela do modo escolhido. CPF e nascimento já digitados passam de um modo para o outro (ninguém digita duas vezes).
+  // Para quem não consegue se identificar por CPF. O que já foi digitado (CPF, nascimento) vai junto: ninguém digita duas vezes.
   function irModo(modo) { guardarDigitado(); E.modo = modo; ir(modo === 'com' ? 'identificacao' : 'sem'); }
 
-  // Ao trocar de modo, o que já foi digitado (CPF e nascimento) vai junto.
   function guardarDigitado() {
     const cpf = document.getElementById('f-cpf'), nasc = document.getElementById('f-nasc');
     if (!cpf || !nasc) return;
     if (E.etapa === 'identificacao') { E.cpfDigitado = cpf.value; E.nascDigitado = nasc.value; E.sem = { nome: '', sexo: '', ...(E.sem || {}), cpf: cpf.value, nasc: nasc.value }; }
     else if (E.etapa === 'sem') { E.cpfDigitado = cpf.value; E.nascDigitado = nasc.value; }
-  }
-
-  // Igual às abas "Check-In COM Agendamento / SEM Agendamento" do Klingo.
-  function seletorModo() {
-    const bt = (modo, texto) => h('button', { class: 'ck-modo-bt', type: 'button', 'aria-pressed': String(E.modo === modo), onclick: () => { if (E.modo !== modo) irModo(modo); } }, texto);
-    return h('div', { class: 'ck-modo', role: 'group', 'aria-label': 'Tipo de check-in' }, bt('com', 'Tenho agendamento'), bt('sem', 'Não tenho agendamento'));
   }
 
   const caixaPref = () => h('label', { class: 'ck-chk ck-pref' },
@@ -191,10 +183,11 @@
       campoTexto({ id: 'nasc', rotulo: 'Data de nascimento', inputmode: 'numeric', placeholder: 'DD/MM/AAAA', mascara: 'data', valor: E.nascDigitado || '' }),
       erroEl());
     return {
-      conteudo: [seletorModo(), h('h1', {}, 'Quem está chegando?'),
+      conteudo: [h('h1', {}, 'Quem está chegando?'),
         h('p', { class: 'sub' }, 'Digite o CPF e a data de nascimento de quem vai ser atendido.'),
         API.modo === 'simulada' ? h('p', { class: 'ck-aviso' }, API.dica) : null,
         form,
+        E.naoAchou ? null : h('button', { class: 'ck-link', type: 'button', onclick: () => irModo('sem') }, 'Não tenho CPF'),
         // Cadastro não achado: a pessoa não precisa digitar nada de novo. A recepção confere pelo CPF e nascimento já informados.
         E.naoAchou ? h('section', { class: 'ck-card ck-semcadastro', 'aria-labelledby': 'sc-t' },
           h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, '🎫'), h('h2', { id: 'sc-t' }, 'Não achou seu cadastro?')),
@@ -278,11 +271,11 @@
       campoTexto({ id: 'nasc', rotulo: 'Data de nascimento (se quiser)', inputmode: 'numeric', placeholder: 'DD/MM/AAAA', mascara: 'data', valor: v.nasc, erro: er.nasc, ajuda: 'Ajuda a recepção a achar seu cadastro.' }),
       caixaPref(), erroEl());
     return {
-      conteudo: [seletorModo(), h('h1', {}, 'Pegue sua senha'),
+      conteudo: [h('h1', {}, 'Pegue sua senha'),
         h('p', { class: 'sub' }, 'Informe seus dados. Você será chamado pela senha, na ordem de chegada.'), form,
         h('p', { class: 'ck-info' }, 'Nome, CPF e nascimento servem só para a recepção localizar seu cadastro.')],
       botoes: rodape(
-        h('button', { class: 'ck-bt sec', type: 'button', onclick: () => { E.modo = 'com'; ir('inicio'); } }, 'Voltar'),
+        h('button', { class: 'ck-bt sec', type: 'button', onclick: () => { E.modo = 'com'; ir('identificacao'); } }, 'Voltar'),
         h('button', { class: 'ck-bt', type: 'button', disabled: E.ocupado, onclick: () => pegarSenhaSem(form) }, E.ocupado ? 'Gerando…' : 'Pegar senha')),
     };
   }
@@ -308,7 +301,7 @@
         class: 'ck-op', type: 'button', role: 'checkbox', 'aria-checked': String(E.escolhidas.has(m.id)),
         onclick: () => { E.escolhidas.has(m.id) ? E.escolhidas.delete(m.id) : E.escolhidas.add(m.id); desenhar(); },
       }, h('span', { class: 'ic', 'aria-hidden': 'true' }, '🩺'), h('span', { class: 'tx' }, h('b', {}, `${m.hora} · ${m.procedimento}`), h('small', {}, `${m.profissional} · ${m.unidade}`), h('small', {}, 'Marcação nº ', h('span', { class: 'ck-num' }, String(m.id)))))))
-      : h('p', { class: 'ck-aviso' }, 'Não achamos marcação para hoje. Você pode conferir seus dados mesmo assim; depois, procure a recepção.');
+      : h('p', { class: 'ck-aviso' }, 'Não achamos marcação para hoje. Tudo bem: você pode conferir seus dados e pegar uma senha. A recepção atende você sem agendamento.');
     return {
       conteudo: [h('h1', {}, `Olá, ${primeiroNome()}!`), h('p', { class: 'sub' }, 'Estas são as suas marcações de hoje. Toque para tirar alguma do check-in.'), lista],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Não sou eu'), h('button', { class: 'ck-bt', type: 'button', onclick: () => ir('conferir') }, 'Continuar')),
@@ -457,6 +450,7 @@
         blocoVez(),
         h('button', { class: 'ck-bt sec ck-atualiza', type: 'button', onclick: atualizarVez }, 'Atualizar minha posição'),
         E.modo === 'sem' ? h('p', { class: 'ck-aviso' }, 'A recepção vai conferir seu cadastro quando chamar você. Tenha um documento com foto à mão.') : null,
+        E.modo === 'com' && !okCheckin.length && !falhou.length ? h('p', { class: 'ck-info' }, 'Você não tinha marcação para hoje: sua senha é de atendimento sem agendamento.') : null,
         f.repetida ? h('p', { class: 'ck-info' }, 'Você já tinha uma senha hoje. Esta é a mesma.') : null,
         okCheckin.length ? h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('h2', {}, 'Suas marcações')),
           ...E.marcacoes.filter((m) => okCheckin.includes(m.id)).map((m) => h('p', { class: 'ck-info' }, h('span', { class: 'ck-num' }, String(m.id)), ` · ${m.hora} · ${m.procedimento} `, h('span', { class: 'ck-badge ok' }, 'chegada registrada')))) : null,

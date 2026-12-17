@@ -24,18 +24,21 @@ Se algo falhar (Klingo fora do ar, campo não gravado, pré-cadastro sem CPF no 
 
 O programa também funciona como **distribuidor de senha**: o paciente avisa que chegou, recebe uma **senha** (ex.: `C003`, ou `P004` se for preferencial) e a equipe chama **na ordem certa**. É o mesmo que as abas *Check-In COM Agendamento / SEM Agendamento* da recepção do Klingo.
 
-| Caminho | O que o paciente faz | O que a equipe vê |
+**Ninguém escolhe "com" ou "sem" agendamento: o sistema descobre sozinho** (decisão do dono, 17/12/2026). A porta de entrada é uma só: CPF + data de nascimento.
+
+| O que acontece | O que o paciente vê | O que a equipe vê |
 |---|---|---|
-| **Tenho agendamento** | CPF + nascimento, confere os dados, confirma (e marca *Preferencial*, se for o caso) | Senha, "Com agendamento", "Identidade conferida" |
-| **Não tenho agendamento** | Sexo, nome completo, CPF e nascimento (opcionais), *Preferencial* | Senha, "Sem agendamento", e se o sistema achou um possível cadastro |
-| **CPF + nascimento não acharam** | Toca em **Pegar senha mesmo assim** (e marca *Preferencial*, se for o caso). **Não digita o nome de novo**: o CPF e o nascimento já digitados bastam | Senha, "Sem agendamento", "CPF existe, mas o nascimento não confere" ou "Cadastro não localizado" |
+| CPF + nascimento acham e há **marcação hoje** | Marcações, conferência dos dados, confirmação (e *Preferencial*, se for o caso) | Senha, "Com agendamento", "Identidade conferida" |
+| Acham o cadastro, mas **não há marcação hoje** | "Não achamos marcação para hoje", conferência dos dados e a senha | Senha, "Sem agendamento", "Identidade conferida" |
+| **Não acham** (CPF novo, nascimento diferente, Klingo fora do ar) | Botão **Pegar senha mesmo assim** (e *Preferencial*). **Não digita o nome de novo**: o CPF e o nascimento já digitados bastam | Senha, "Sem agendamento" e "CPF existe, mas o nascimento não confere" ou "Cadastro não localizado" |
+| **Não tem CPF** (link discreto na tela de identificação) | Sexo, nome completo, CPF e nascimento opcionais, *Preferencial* | Senha, "Sem agendamento" e se o sistema achou um possível cadastro |
 
 **A senha sai sempre**, mesmo que o cadastro não seja achado ou o Klingo esteja fora do ar: a fila é do nosso banco. Quem tem agendamento mas não foi identificado vira "sem agendamento" até a recepção conferir.
 
 ### Buscar o paciente pelo nome: o que é possível
 - **A API do Klingo não busca por nome.** Só existem `GET /paciente/cpf` e `POST /paciente/identificar` (telefone + CPF ou nascimento). `GET /atendimentos` devolve todos os pacientes do dia com dados completos: não serve para busca e nunca pode ir ao navegador.
 - **Mostrar ao paciente "achamos fulano" a partir do nome seria vazar dado** (qualquer um digitaria o nome de outra pessoa). Por isso o paciente **nunca vê** o resultado da busca: a resposta é a mesma achando ou não. Só a **equipe** vê "possível cadastro: confirme com documento".
-- Como o paciente já digitou CPF + nascimento, **o nome não é pedido** (decisão do dono, 17/12/2026). Só no caminho "Não tenho agendamento" o nome é obrigatório, porque ali nada mais identifica a pessoa.
+- Como o paciente já digitou CPF + nascimento, **o nome não é pedido** (decisão do dono, 17/12/2026). Só em "Não tenho CPF" o nome é obrigatório, porque ali nada mais identifica a pessoa.
 - Para a equipe, a conferência na fase real é: `GET /paciente/cpf` com o CPF informado (acha o cadastro ou não) e comparação do nascimento, no servidor. Busca por nome no Klingo só pela recepção, na tela do Klingo.
 
 ### Ordem de chamada (regra proposta, **depende do OK do dono**)
@@ -72,7 +75,7 @@ Supabase (projeto do webchat, nrvuynjwcgwpjdptkiay)
 |---|---|---|
 | **0. Provas na API** | Teste do `PUT /paciente` campo a campo (com leitura de volta), formato real de `GET /paciente` (convênio, matrícula, validade), `POST /checkin` no dia, e se o id do voucher = número da marcação do relatório | **Dono:** um paciente de teste que autorize e uma marcação de hoje com a recepção avisada |
 | **1. Protótipo visual** ✅ | Telas navegáveis com dados fictícios, sem rede (este commit) | — |
-| 1b. Senha no protótipo ✅ | **Tenho / Não tenho agendamento**, senha, preferencial, "Pegar senha mesmo assim" e tela da equipe de teste (17/12/2026) | — |
+| 1b. Senha no protótipo ✅ | senha automática (com ou sem agendamento, pelas marcações de hoje), preferencial, "Pegar senha mesmo assim" e tela da equipe de teste (17/12/2026) | — |
 | 2. Leitura real | Identificação + cadastro lido do Klingo na tela. **Nada é gravado** | Fase 0 (formato do `GET /paciente`) |
 | 3. Gravação com aprovação | A correção vai para uma fila da recepção no painel do webchat; a atendente aprova e o sistema grava no Klingo | Fase 0 (quais campos gravam) |
 | 4. Check-in pela API | `POST /checkin` das marcações de hoje | Fase 0 (`POST /checkin` provado) |

@@ -89,14 +89,6 @@
 @media (max-width: 420px) { .ck-grade { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .ck-esq { animation: none; } .ck-prog .barra i { transition: none; } }
 
-/* Seletor "Tenho agendamento / Não tenho agendamento" (igual às abas COM/SEM do Klingo) */
-.ck-modo { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--csi-primary-strong); border-radius: 12px; overflow: hidden; margin: 0 0 16px; background: #fff; }
-.ck-modo-bt { min-height: 48px; padding: 6px 8px; border: 0; background: #fff; color: var(--csi-primary-strong); font: inherit; font-weight: 700; font-size: 15.5px; cursor: pointer; }
-.ck-modo-bt + .ck-modo-bt { border-left: 2px solid var(--csi-primary-strong); }
-.ck-modo-bt[aria-pressed="true"] { background: var(--csi-primary-strong); color: #fff; }
-.ck-modo-bt:focus-visible { outline: 3px solid var(--csi-primary); outline-offset: -5px; }
-.ck-escolha { margin: 18px 0 14px; text-align: left; }
-
 /* Sexo (dois botões grandes) e preferencial */
 .ck-sexo { border: 0; padding: 0; margin: 0; min-width: 0; }
 .ck-sexo legend { font-weight: 650; font-size: 15px; padding: 0; margin-bottom: 6px; }

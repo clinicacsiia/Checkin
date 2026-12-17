@@ -12,6 +12,8 @@
  *     -> {ok: false, motivo: 'nao_encontrado' | 'divergente' | 'pre_cadastro' | 'bloqueado' | 'erro'}
  *        (o motivo 'divergente' NÃO é mostrado como tal ao paciente: a tela diz o mesmo que 'nao_encontrado', para não revelar quem tem cadastro)
  *
+ *   (O tipo da senha é decidido sozinho: com marcação de hoje escolhida = "com agendamento"; sem marcação = "sem agendamento". Ninguém escolhe.)
+ *
  *   marcacoesDeHoje(sessao) -> [{id, hora: 'HH:MM', procedimento, unidade, profissional, status: 'agendado' | 'checkin' | 'atendido'}]
  *
  *   lerCadastro(sessao) -> {pessoais: {nome, cpf, nascimento, sexo, mae, rg}, contato: {celular, telefone, email},
@@ -41,13 +43,22 @@
   'use strict';
 
   // Pessoa fictícia. Qualquer semelhança com pessoa real é coincidência.
+  // 1) tem 2 marcações hoje (segue "com agendamento"); 2) cadastro existe mas SEM marcação hoje (a senha sai como "sem agendamento", automaticamente).
   const TESTE = { cpf: '52998224725', nascimento: '1990-05-20', nome: 'PACIENTE DE TESTE DA SILVA' };
-  const CADASTRO = {
-    pessoais: { nome: TESTE.nome, cpf: TESTE.cpf, nascimento: TESTE.nascimento, sexo: 'F', mae: '', rg: '' },
-    contato: { celular: '71900000000', telefone: '', email: 'paciente.teste@exemplo.com' },
-    endereco: { cep: '40000000', endereco: 'Rua de Teste', numero: '', complemento: '', bairro: 'Centro', cidade: 'Salvador', uf: 'BA' },
-    convenio: { operadora: 'OPERADORA DE TESTE', plano: 'PLANO BRONZE', matricula: '0000000000', validade: '2026-01-31' },
+  const PESSOAS = {
+    [TESTE.cpf]: { marcacoes: true, cadastro: {
+      pessoais: { nome: TESTE.nome, cpf: TESTE.cpf, nascimento: TESTE.nascimento, sexo: 'F', mae: '', rg: '' },
+      contato: { celular: '71900000000', telefone: '', email: 'paciente.teste@exemplo.com' },
+      endereco: { cep: '40000000', endereco: 'Rua de Teste', numero: '', complemento: '', bairro: 'Centro', cidade: 'Salvador', uf: 'BA' },
+      convenio: { operadora: 'OPERADORA DE TESTE', plano: 'PLANO BRONZE', matricula: '0000000000', validade: '2026-01-31' } } },
+    '12345678909': { marcacoes: false, cadastro: {
+      pessoais: { nome: 'PACIENTE SEM MARCACAO DE TESTE', cpf: '12345678909', nascimento: '1985-10-10', sexo: 'M', mae: '', rg: '' },
+      contato: { celular: '71911111111', telefone: '', email: '' },
+      endereco: { cep: '40000000', endereco: 'Rua de Teste', numero: '', complemento: '', bairro: 'Centro', cidade: 'Salvador', uf: 'BA' },
+      convenio: { operadora: '', plano: 'PARTICULAR', matricula: '', validade: '' } } },
   };
+  const sessoes = new Map(); // sessão -> CPF
+  const pessoa = (sessao) => { const cpf = sessoes.get(sessao); if (!cpf) throw new Error('sessao'); return { cpf, ...PESSOAS[cpf] }; };
   // Simula o caso documentado no webchat: a API aceita o nome da mãe, mas o Klingo não grava (vira pendência para a recepção).
   const KLINGO_NAO_GRAVA = new Set(['pessoais.mae']);
   const LIMITE_DIA = 300; // espelha config.checkin_sem_login_max_dia do webchat
@@ -55,9 +66,9 @@
   const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
   const copia = (o) => JSON.parse(JSON.stringify(o));
   const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
-  let sessaoAtiva = null;
 
-  function marcacoesFicticias() {
+  function marcacoesFicticias(tem) {
+    if (!tem) return [];
     return [
       { id: 900001, hora: '08:20', procedimento: 'ULTRASSONOGRAFIA DE ABDOME TOTAL', unidade: 'Unidade de Teste', profissional: 'Dra. Médica de Teste', status: 'agendado' },
       { id: 900002, hora: '08:40', procedimento: 'CONSULTA DE TESTE', unidade: 'Unidade de Teste', profissional: 'Dr. Médico de Teste', status: 'agendado' },
@@ -74,8 +85,9 @@
   // O que a equipe vê sobre o cadastro. O paciente NUNCA recebe isto.
   function procurarCadastro({ nome, cpf, nascimento }) {
     if (cpf) {
-      if (cpf !== TESTE.cpf) return 'nenhum';
-      return nascimento === TESTE.nascimento ? 'cpf_e_nascimento' : 'cpf_nascimento_diferente';
+      const p = PESSOAS[cpf];
+      if (!p) return 'nenhum';
+      return nascimento === p.cadastro.pessoais.nascimento ? 'cpf_e_nascimento' : 'cpf_nascimento_diferente';
     }
     if (norm(nome) === norm(TESTE.nome)) return nascimento === TESTE.nascimento ? 'nome_e_nascimento' : 'so_nome';
     return 'nenhum';
@@ -106,38 +118,38 @@
 
   window.CSI_CHECKIN_INTEGRACAO = {
     modo: 'simulada',
-    dica: 'Teste: CPF 529.982.247-25 e nascimento 20/05/1990. Outro CPF válido = "não encontrado".',
+    dica: 'Teste: CPF 529.982.247-25 e nascimento 20/05/1990 (tem 2 marcações hoje); CPF 123.456.789-09 e nascimento 10/10/1985 (cadastro sem marcação hoje). Outro CPF válido = "não encontrado".',
 
     async identificar({ cpf, nascimento }) {
       await esperar(600);
-      if (cpf !== TESTE.cpf) return { ok: false, motivo: 'nao_encontrado' };
-      if (nascimento !== TESTE.nascimento) return { ok: false, motivo: 'divergente' };
-      sessaoAtiva = 'sim-' + Math.random().toString(36).slice(2);
-      return { ok: true, sessao: sessaoAtiva };
+      const p = PESSOAS[cpf];
+      if (!p) return { ok: false, motivo: 'nao_encontrado' };
+      if (nascimento !== p.cadastro.pessoais.nascimento) return { ok: false, motivo: 'divergente' };
+      const sessao = 'sim-' + Math.random().toString(36).slice(2);
+      sessoes.set(sessao, cpf);
+      return { ok: true, sessao };
     },
 
     async marcacoesDeHoje(sessao) {
       await esperar(400);
-      if (sessao !== sessaoAtiva) throw new Error('sessao');
-      return marcacoesFicticias();
+      return marcacoesFicticias(pessoa(sessao).marcacoes);
     },
 
     async lerCadastro(sessao) {
       await esperar(500);
-      if (sessao !== sessaoAtiva) throw new Error('sessao');
-      return copia(CADASTRO);
+      return copia(pessoa(sessao).cadastro);
     },
 
     async confirmar(sessao, { alteracoes, marcacoes, preferencial }) {
       await esperar(900);
-      if (sessao !== sessaoAtiva) throw new Error('sessao');
+      const { cpf, cadastro: CADASTRO } = pessoa(sessao);
       const gravados = [], pendentes = [];
       for (const [campo, valor] of Object.entries(alteracoes || {})) {
         if (KLINGO_NAO_GRAVA.has(campo)) { pendentes.push(campo); continue; }
         const [grupo, nome] = campo.split('.');
         if (CADASTRO[grupo] && nome in CADASTRO[grupo]) { CADASTRO[grupo][nome] = valor; gravados.push(campo); }
       }
-      const fila = entrar({ tipo: (marcacoes || []).length ? 'com' : 'sem', nome: CADASTRO.pessoais.nome, cpf: TESTE.cpf, nascimento: TESTE.nascimento, preferencial, jaConferido: true });
+      const fila = entrar({ tipo: (marcacoes || []).length ? 'com' : 'sem', nome: CADASTRO.pessoais.nome, cpf, nascimento: CADASTRO.pessoais.nascimento, preferencial, jaConferido: true });
       return { ok: true, gravados, pendentes, checkin: (marcacoes || []).map((id) => ({ id, ok: true })), fila };
     },
 
