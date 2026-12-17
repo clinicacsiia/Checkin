@@ -41,6 +41,13 @@ O programa também funciona como **distribuidor de senha**: o paciente avisa que
 - Como o paciente já digitou CPF + nascimento, **o nome não é pedido** (decisão do dono, 17/12/2026). Só em "Não tenho CPF" o nome é obrigatório, porque ali nada mais identifica a pessoa.
 - Para a equipe, a conferência na fase real é: `GET /paciente/cpf` com o CPF informado (acha o cadastro ou não) e comparação do nascimento, no servidor. Busca por nome no Klingo só pela recepção, na tela do Klingo.
 
+### O Klingo tem senha própria? (conferido na documentação em 17/12/2026)
+**Parece que sim, mas nunca foi testado.** No swagger, `GET /recepcoes?cnes=…` devolve cada recepção com a lista `senhas` ("senhas que podem ser retiradas nessa recepção"): cada tipo de senha tem `id`, `nome` (ex.: "Atendimento"), `preferencial` (sim/não) e um `link` descrito como **"Link para Geração da Senha (POST)"**. É o mesmo desenho do print da recepção (recepção + preferencial). O que **não** está documentado: o endereço desse POST, o que ele recebe e devolve, e se funciona sem marcação.
+- Não há rota `senha` nem `ficha` no swagger: o endereço só aparece dentro da resposta de `/recepcoes`.
+- Duas provas anteriores do webchat discordam sobre `/recepcoes`: `docs/api-em-todo-o-processo.md` (13/11) diz **403, o token do chat não tem permissão**; o `GUIA-COMPLETO.md` lista recepções com **200**. Falta confirmar.
+- O webhook do Klingo tem os eventos `CHAMADA` (com o local) e `FIM-ATENDIMENTO`: se a senha for do Klingo, a chamada dele poderia avisar nosso sistema.
+- **Se isso funcionar,** o paciente sem marcação receberia a senha **do próprio Klingo**, e a recepção chamaria pelo painel que já usa (nossa fila passaria a ser só o espelho). **Se não,** vale o desenho abaixo (fila nossa). Próximo passo: o dono autorizar um teste só de leitura de `GET /recepcoes` (catálogo, sem dado de paciente) e perguntar ao suporte do Klingo.
+
 ### Ordem de chamada (regra proposta, **depende do OK do dono**)
 Preferenciais antes dos comuns; dentro de cada grupo, por hora de chegada (a senha é só o rótulo). A posição mostrada ao paciente ("pessoas na sua frente") muda se chegar um preferencial depois dele.
 
