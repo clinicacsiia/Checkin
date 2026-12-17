@@ -1,6 +1,6 @@
 # O que depende do dono
 
-Atualizado em 03/12/2026.
+Atualizado em 17/12/2026.
 
 | # | Pendência | Por que trava | Link |
 |---|---|---|---|
@@ -10,3 +10,7 @@ Atualizado em 03/12/2026.
 | 4 | Decidir: gravar no Klingo **direto ou com aprovação** da recepção | Fase 3 | `PLANO.md` §5 |
 | 5 | Ligar o GitHub Pages deste repositório (Settings > Pages > branch `main`, pasta `/`) | Para abrir o protótipo no celular | https://github.com/clinicacsiia/Checkin/settings/pages |
 | 6 | Perguntar ao suporte do Klingo se há rota para **Cartão SUS, órgão expedidor e nome social** | Hoje esses campos ficam só com a recepção | — |
+| 7 | Decidir a **ordem de chamada**: preferencial sempre à frente ou alternando? Agendado passa à frente de não agendado? | A fila do protótipo usa "preferencial primeiro, depois hora de chegada" | `PLANO.md` §2.1 |
+| 8 | Decidir se **CPF e nascimento de quem não foi achado** ficam guardados até o fim do dia | Sem isso a recepção não consegue conferir o cadastro depois | `PLANO.md` §2.1 |
+| 9 | Decidir se a chamada é **só pela senha** ou também pelo nome (painel/TV) | Nome em tela pública expõe dado pessoal | `PLANO.md` §5 |
+| 10 | Dar o **OK** para eu escrever e aplicar `checkin-parte1-senha.sql` no Supabase do webchat | A senha de verdade (fora do protótipo) depende disso | https://supabase.com/dashboard/project/nrvuynjwcgwpjdptkiay |

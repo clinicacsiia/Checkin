@@ -1,5 +1,6 @@
 # Plano do Checkin CSI
 
+Versão 1.1 — 17/12/2026 / Mudança: check-in COM e SEM agendamento, senha de chegada (distribuidor de senha) e busca de cadastro quando CPF + nascimento não acham.
 Versão 1.0 — 03/12/2026 / Mudança: primeira versão (planejamento e protótipo visual).
 
 ## 1. Em linguagem simples
@@ -18,6 +19,33 @@ O paciente chega à clínica, lê o QR code da recepção (ou usa o tablet da re
 | 7. Pronto | "Chegada registrada" + número de cada marcação + "aguarde ser chamado" | `PUT /paciente`, leitura de volta, `POST /checkin` |
 
 Se algo falhar (Klingo fora do ar, campo não gravado, pré-cadastro sem CPF no Klingo), a tela **nunca** diz "pronto": mostra "Procure a recepção" com o número da marcação, e a recepção vê a pendência.
+
+## 2.1 Distribuidor de senha: COM e SEM agendamento (17/12/2026)
+
+O programa também funciona como **distribuidor de senha**: o paciente avisa que chegou, recebe uma **senha** (ex.: `C003`, ou `P004` se for preferencial) e a equipe chama **na ordem certa**. É o mesmo que as abas *Check-In COM Agendamento / SEM Agendamento* da recepção do Klingo.
+
+| Caminho | O que o paciente faz | O que a equipe vê |
+|---|---|---|
+| **Tenho agendamento** | CPF + nascimento, confere os dados, confirma (e marca *Preferencial*, se for o caso) | Senha, "Com agendamento", "Identidade conferida" |
+| **Não tenho agendamento** | Sexo, nome completo, CPF e nascimento (opcionais), *Preferencial* | Senha, "Sem agendamento", e se o sistema achou um possível cadastro |
+| **CPF + nascimento não acharam** | Toca em **Pegar senha mesmo assim** (e marca *Preferencial*, se for o caso). **Não digita o nome de novo**: o CPF e o nascimento já digitados bastam | Senha, "Sem agendamento", "CPF existe, mas o nascimento não confere" ou "Cadastro não localizado" |
+
+**A senha sai sempre**, mesmo que o cadastro não seja achado ou o Klingo esteja fora do ar: a fila é do nosso banco. Quem tem agendamento mas não foi identificado vira "sem agendamento" até a recepção conferir.
+
+### Buscar o paciente pelo nome: o que é possível
+- **A API do Klingo não busca por nome.** Só existem `GET /paciente/cpf` e `POST /paciente/identificar` (telefone + CPF ou nascimento). `GET /atendimentos` devolve todos os pacientes do dia com dados completos: não serve para busca e nunca pode ir ao navegador.
+- **Mostrar ao paciente "achamos fulano" a partir do nome seria vazar dado** (qualquer um digitaria o nome de outra pessoa). Por isso o paciente **nunca vê** o resultado da busca: a resposta é a mesma achando ou não. Só a **equipe** vê "possível cadastro: confirme com documento".
+- Como o paciente já digitou CPF + nascimento, **o nome não é pedido** (decisão do dono, 17/12/2026). Só no caminho "Não tenho agendamento" o nome é obrigatório, porque ali nada mais identifica a pessoa.
+- Para a equipe, a conferência na fase real é: `GET /paciente/cpf` com o CPF informado (acha o cadastro ou não) e comparação do nascimento, no servidor. Busca por nome no Klingo só pela recepção, na tela do Klingo.
+
+### Ordem de chamada (regra proposta, **depende do OK do dono**)
+Preferenciais antes dos comuns; dentro de cada grupo, por hora de chegada (a senha é só o rótulo). A posição mostrada ao paciente ("pessoas na sua frente") muda se chegar um preferencial depois dele.
+
+### Banco (proposta; **nada aplicado**)
+Reaproveita `fila_chegada` do webchat (`docs/fila-chegada.md` de lá). Precisa de mudanças aditivas, em arquivo novo `supabase/checkin-parte1-senha.sql` (com fluxograma, versão e rollback), só aplicado com o OK do dono:
+- `fila_chegada`: colunas `preferencial boolean`, `tipo text` (`com`/`sem`), `cadastro text` (resultado da busca, só a equipe lê) e, para quem só tem CPF + nascimento, `cpf` e `nascimento` guardados **só até o fim do dia**; `nome` recebe "CPF final 1234" quando não há nome (hoje é `not null`).
+- Funções: `checkin_senha(...)` (paciente sem login, com limite diário, uma senha por pessoa, resposta igual achando ou não), `fila_chamar_proximo` e `fila_posicao` com a regra preferencial, `minha_vez(bilhete)`.
+- A aba **Fila** do painel do webchat passa a mostrar a senha, o selo Preferencial/Sem agendamento e a dica de cadastro. A tela da equipe deste protótipo (`Tela da equipe (só no teste)`) só existe na simulação.
 
 ## 3. Arquitetura
 
@@ -44,6 +72,7 @@ Supabase (projeto do webchat, nrvuynjwcgwpjdptkiay)
 |---|---|---|
 | **0. Provas na API** | Teste do `PUT /paciente` campo a campo (com leitura de volta), formato real de `GET /paciente` (convênio, matrícula, validade), `POST /checkin` no dia, e se o id do voucher = número da marcação do relatório | **Dono:** um paciente de teste que autorize e uma marcação de hoje com a recepção avisada |
 | **1. Protótipo visual** ✅ | Telas navegáveis com dados fictícios, sem rede (este commit) | — |
+| 1b. Senha no protótipo ✅ | **Tenho / Não tenho agendamento**, senha, preferencial, "Pegar senha mesmo assim" e tela da equipe de teste (17/12/2026) | — |
 | 2. Leitura real | Identificação + cadastro lido do Klingo na tela. **Nada é gravado** | Fase 0 (formato do `GET /paciente`) |
 | 3. Gravação com aprovação | A correção vai para uma fila da recepção no painel do webchat; a atendente aprova e o sistema grava no Klingo | Fase 0 (quais campos gravam) |
 | 4. Check-in pela API | `POST /checkin` das marcações de hoje | Fase 0 (`POST /checkin` provado) |
@@ -55,6 +84,10 @@ Supabase (projeto do webchat, nrvuynjwcgwpjdptkiay)
 3. **Criança sem CPF:** check-in pelo CPF do responsável + nascimento da criança? (O webchat já tratou o caso em `klingo-autoatendimento.md` §10.)
 4. **Ligação com o "Minha vez"** (`webchat/minha-vez`): o check-in deste programa coloca a pessoa na fila de chegada (`fila_chegada`) e mostra a senha? Sugestão: sim, para não ter dois "Cheguei".
 5. **Endereço pelo CEP:** usar um serviço público de CEP (ex.: ViaCEP) para preencher rua, bairro e cidade? Envia só o CEP para fora.
+
+6. **Ordem de chamada** (§2.1): preferenciais sempre à frente, ou alternando (ex.: 2 preferenciais para 1 comum)? E quem tem agendamento passa à frente de quem não tem, ou vale só a hora de chegada?
+7. **CPF e nascimento de quem não foi achado:** guardar só até o fim do dia para a recepção conferir (proposta), ou não guardar e pedir o documento na hora?
+8. **Como chamar:** só pela senha, ou também pelo nome no painel/TV da recepção? (Nome em TV pública é dado pessoal exposto.)
 
 ## 6. Fora do escopo (por enquanto)
 Cartão SUS, órgão expedidor, nome social e tipo de logradouro (não existem na API), troca de nome e de convênio (ficam com a recepção), foto de documento e de carteirinha.
