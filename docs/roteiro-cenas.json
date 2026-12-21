@@ -1,0 +1,45 @@
+{
+  "versao": "1.0 — 04/12/2026 / Mudança: primeira versão (roteiro dos vídeos e das cenas por pergunta; dados fictícios, sem texto de paciente)",
+  "formato": "1080x1920@30",
+  "modo": "B",
+  "marca": { "nome": "CSI · Clínica de Saúde e Imagem", "submarca": "Núcleo Pediátrico Desenvoar", "cta": "Faça seu check-in pelo celular", "cores": ["#0088cc", "#006ba1", "#1e3a5f", "#f8f9fa"] },
+  "aviso": "Logos só os oficiais da pasta img/. Nada de promessa clínica, preço ou telefone inventado. Paciente sempre fictício.",
+  "microcenas_por_pergunta": [
+    { "etapa": "inicio",        "pergunta": "Faça seu check-in",        "cena": "fachada_estilizada", "elementos": ["prédio low-poly azul e branco", "escudo verde com visto", "cruz azul"], "camera": "dolly lento de frente para o prédio", "duracao": 5, "alt": "Prédio da clínica com um selo de proteção" },
+    { "etapa": "identificacao", "pergunta": "Quem está chegando?",      "cena": "documento_e_celular", "elementos": ["celular 3D girando", "documento flutuando", "linha pontilhada ligando os dois", "campos CPF e nascimento acendendo"], "camera": "órbita leve de 20 graus", "duracao": 5, "alt": "Documento e celular ligados por uma linha" },
+    { "etapa": "marcacoes",     "pergunta": "Suas marcações de hoje",   "cena": "calendario_do_dia", "elementos": ["calendário 3D", "dois cartões de exame entrando", "relógio com ponteiros andando", "vistos verdes"], "camera": "aproximação suave no calendário", "duracao": 5, "alt": "Calendário com dois itens marcados" },
+    { "etapa": "conferir",      "pergunta": "Confira seus dados",       "cena": "pilha_de_cartoes", "elementos": ["4 cartões empilhados (pessoais, contato, endereço, convênio)", "lupa passando sobre o cartão da frente", "visto verde"], "camera": "travelling lateral sobre a pilha", "duracao": 5, "alt": "Pilha de cartões de cadastro com lupa" },
+    { "etapa": "corrigir",      "pergunta": "Corrigir um dado",         "cena": "campo_com_lapis", "elementos": ["campo de texto grande", "lápis escrevendo", "cursor piscando", "anel de foco azul"], "camera": "plano fixo com leve zoom", "duracao": 4, "alt": "Campo de texto sendo editado com lápis" },
+    { "etapa": "confirmar",     "pergunta": "Confirme as mudanças",     "cena": "antes_e_depois", "elementos": ["cartão antigo apagando", "seta azul", "cartão novo com visto", "caixa de confirmação marcando"], "camera": "panorâmica da esquerda para a direita", "duracao": 5, "alt": "Cartão antigo e cartão novo com seta" },
+    { "etapa": "pronto",        "pergunta": "Chegada registrada",       "cena": "selo_de_chegada", "elementos": ["selo verde pulsando", "confete leve", "ondas concêntricas", "senha 0000 fictícia"], "camera": "zoom-in com leve rebote", "duracao": 5, "alt": "Selo verde de confirmação com confete" },
+    { "etapa": "erro",          "pergunta": "Procure a recepção",       "cena": "balcao_recepcao", "elementos": ["balcão azul", "sino de recepção", "seta apontando", "cartão com o número da marcação"], "camera": "plano aberto estático", "duracao": 4, "alt": "Balcão de recepção com seta" }
+  ],
+  "videos": [
+    { "id": "v1-visao-geral", "titulo": "Chegou na clínica? Check-in em 2 minutos", "duracao": 36,
+      "cenas": [
+        { "t0": 0,  "t1": 4,  "cenario": "cidade", "fundo": ["#e6f4fb", "#f8f9fa"], "objetos": ["fachada", "cruz_azul"], "painel": "CHEGOU?", "legenda": "Chegou na clínica?", "camera": [[0, [0, 2, 8], [0, 1.5, 0]]], "entrada": "pop", "transicao": "zoom" },
+        { "t0": 4,  "t1": 10, "cenario": "vazio", "fundo": ["#1e3a5f", "#006ba1"], "objetos": ["celular", "documento", "escudo"], "painel": "CPF + NASCIMENTO", "legenda": "Confirme quem você é", "camera": [[4, [0, 1.4, 6], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" },
+        { "t0": 10, "t1": 18, "cenario": "vazio", "fundo": ["#1e3a5f", "#006ba1"], "objetos": ["calendario", "pilha_cartoes", "lupa"], "painel": "CONFIRA SEUS DADOS", "legenda": "Veja o que a clínica tem de você", "camera": [[10, [0, 1.4, 6], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" },
+        { "t0": 18, "t1": 26, "cenario": "vazio", "fundo": ["#006ba1", "#0088cc"], "objetos": ["lapis", "campo_texto", "antes_depois"], "painel": "CORRIJA SÓ O QUE MUDOU", "legenda": "Corrija o que estiver errado", "camera": [[18, [0, 1.4, 6], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" },
+        { "t0": 26, "t1": 36, "cenario": "vazio", "fundo": ["#e6f4fb", "#f8f9fa"], "objetos": ["selo_verde", "confete", "cadeira_espera"], "painel": "PRONTO!", "legenda": "Aguarde ser chamado", "camera": [[26, [0, 1.6, 7], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" } ] },
+    { "id": "v2-identidade-segura", "titulo": "Por que pedimos CPF e data de nascimento", "duracao": 18,
+      "cenas": [
+        { "t0": 0, "t1": 5,  "cenario": "vazio", "fundo": ["#1e3a5f", "#006ba1"], "objetos": ["celular", "ponto_de_interrogacao"], "painel": "QUEM É VOCÊ?", "legenda": "Antes de mostrar qualquer dado", "camera": [[0, [0, 1.4, 6], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" },
+        { "t0": 5, "t1": 12, "cenario": "vazio", "fundo": ["#1e3a5f", "#006ba1"], "objetos": ["documento", "escudo_dourado", "visto"], "painel": "CONFERIMOS NO SISTEMA", "legenda": "Conferimos com o cadastro da clínica", "camera": [[5, [0, 1.4, 6], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" },
+        { "t0": 12, "t1": 18, "cenario": "vazio", "fundo": ["#e6f4fb", "#f8f9fa"], "objetos": ["cadeado", "escudo_verde"], "painel": "SÓ VOCÊ VÊ", "legenda": "Seus dados protegidos", "camera": [[12, [0, 1.4, 6], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" } ] },
+    { "id": "v3-desenvoar-pediatria", "titulo": "Núcleo Pediátrico Desenvoar: chegada sem correria", "duracao": 24,
+      "cenas": [
+        { "t0": 0,  "t1": 6,  "cenario": "consultorio", "fundo": ["#f4efe7", "#e6f4fb"], "personagens": [{ "tipo": "crianca", "opts": { "cabelo": "cacheado" }, "x": -1, "escala": 1.2, "pose": "wave", "emotion": "happy" }], "painel": "DESENVOAR", "legenda": "Chegou com seu filho?", "camera": [[0, [0, 1.4, 6], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" },
+        { "t0": 6,  "t1": 14, "cenario": "consultorio", "fundo": ["#f4efe7", "#e6f4fb"], "personagens": [{ "tipo": "pediatra", "opts": { "barba": false }, "x": 1, "escala": 1.1, "pose": "explain", "emotion": "happy" }], "objetos": ["celular", "prancheta"], "painel": "CHECK-IN PELO CELULAR", "legenda": "Faça o check-in antes de entrar", "camera": [[6, [0, 1.4, 6], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" },
+        { "t0": 14, "t1": 24, "cenario": "vazio", "fundo": ["#e6f4fb", "#f8f9fa"], "personagens": [{ "tipo": "crianca", "opts": {}, "x": 0, "escala": 1.2, "pose": "cheer", "emotion": "happy" }], "objetos": ["selo_verde"], "painel": "CHEGADA REGISTRADA", "legenda": "É só aguardar ser chamado", "camera": [[14, [0, 1.6, 7], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" } ],
+      "observacao": "Criança e pediatra são personagens ORIGINAIS da biblioteca, não retratos de ninguém. Sem promessa clínica. Logo do Desenvoar só o oficial (img/marca/)." },
+    { "id": "v4-privacidade", "titulo": "Seus dados não ficam guardados no site", "duracao": 16,
+      "cenas": [
+        { "t0": 0, "t1": 6,  "cenario": "vazio", "fundo": ["#1e3a5f", "#006ba1"], "objetos": ["cartao_cadastro", "olho_fechado"], "painel": "NÃO FICAM NO SITE", "legenda": "O cadastro é lido na hora", "camera": [[0, [0, 1.4, 6], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" },
+        { "t0": 6, "t1": 16, "cenario": "vazio", "fundo": ["#e6f4fb", "#f8f9fa"], "objetos": ["cadeado", "lista_de_campos", "relogio"], "painel": "SÓ O QUE MUDOU", "legenda": "Guardamos só quais campos mudaram", "camera": [[6, [0, 1.4, 6], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" } ] },
+    { "id": "v5-recepcao-ajuda", "titulo": "Deu algo errado? A recepção ajuda", "duracao": 14,
+      "cenas": [
+        { "t0": 0, "t1": 6,  "cenario": "consultorio", "fundo": ["#e6f4fb", "#f8f9fa"], "objetos": ["celular", "alerta_amarelo"], "painel": "ALGO NÃO GRAVOU?", "legenda": "Sem problema", "camera": [[0, [0, 1.4, 6], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" },
+        { "t0": 6, "t1": 14, "cenario": "consultorio", "fundo": ["#e6f4fb", "#f8f9fa"], "objetos": ["balcao", "sino", "seta"], "painel": "PROCURE A RECEPÇÃO", "legenda": "Mostre o número da marcação", "camera": [[6, [0, 1.6, 7], [0, 1, 0]]], "entrada": "pop", "transicao": "zoom" } ] }
+  ]
+}

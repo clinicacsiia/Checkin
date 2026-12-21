@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Apresentação · Check-in CSI</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#1e3a5f">
+<link rel="icon" href="img/logo-csi-simbolo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/csi.css?v=20261204a">
+<link rel="stylesheet" href="css/apresentacao.css?v=20261204a">
+</head>
+<body class="ap">
+<div id="faixaTeste" class="faixa-teste">AMBIENTE DE TESTE · dados fictícios</div>
+<div class="ap-barra" aria-hidden="true"><i id="apProg"></i></div>
+
+<main id="apPalco" class="ap-palco" aria-roledescription="apresentação">
+
+<section class="slide capa" aria-label="Slide 1: Capa">
+  <img src="img/logo-csi-branco.svg" alt="CSI" class="capa-logo" width="160" height="54">
+  <h1 tabindex="-1">Check-in do paciente</h1>
+  <p class="lead">O paciente chega, confere o próprio cadastro e a clínica atualiza o Klingo sozinha.</p>
+  <p class="peq">Plano e protótipo · versão 1.0 · 03/12/2026</p>
+</section>
+
+<section class="slide" aria-label="Slide 2: Em palavras simples">
+  <h2 tabindex="-1">Em palavras simples</h2>
+  <div class="cols tres">
+    <div class="caixa"><b>1 · Chega</b><span>Lê o QR code da recepção ou usa o tablet.</span></div>
+    <div class="caixa"><b>2 · Confere e corrige</b><span>Vê o cadastro como está no Klingo e arruma o que estiver errado.</span></div>
+    <div class="caixa"><b>3 · Pronto</b><span>O sistema grava no Klingo e registra a chegada. A recepção não redigita nada.</span></div>
+  </div>
+</section>
+
+<section class="slide" aria-label="Slide 3: A jornada em 7 etapas">
+  <h2 tabindex="-1">A jornada em 7 etapas</h2>
+  <ol class="etapas">
+    <li><b>Boas-vindas</b><span>aviso de privacidade</span></li>
+    <li><b>Identificação</b><span>CPF + nascimento</span></li>
+    <li><b>Marcações de hoje</b><span>exames e consultas</span></li>
+    <li><b>Conferir dados</b><span>4 cartões</span></li>
+    <li><b>Corrigir</b><span>só o cartão escolhido</span></li>
+    <li><b>Confirmar</b><span>antes → depois</span></li>
+    <li><b>Pronto</b><span>chegada registrada</span></li>
+  </ol>
+  <p class="nota">Se algo falhar, a tela nunca diz "pronto": mostra "Procure a recepção".</p>
+</section>
+
+<section class="slide" aria-label="Slide 4: Regras de ouro">
+  <h2 tabindex="-1">Regras de ouro</h2>
+  <div class="cols dois">
+    <div class="caixa"><b>Identidade primeiro</b><span>CPF e nascimento conferidos antes de mostrar qualquer dado.</span></div>
+    <div class="caixa"><b>Gravar só o que mudou</b><span>E ler de volta para confirmar. O que o Klingo ignorar vira pendência.</span></div>
+    <div class="caixa"><b>Tudo registrado</b><span>Cada escrita tem chave única, motivo sem dado pessoal e chave de desligamento.</span></div>
+    <div class="caixa"><b>Privacidade (LGPD)</b><span>O cadastro não fica no nosso banco. Guardamos só quais campos mudaram.</span></div>
+  </div>
+</section>
+
+<section class="slide" aria-label="Slide 5: Como funciona por dentro">
+  <h2 tabindex="-1">Como funciona por dentro</h2>
+  <div class="fluxo">
+    <div class="no">Celular do paciente<small>site estático</small></div>
+    <div class="seta" aria-hidden="true">→</div>
+    <div class="no">Banco e funções<small>Supabase, sessão curta de 15 min</small></div>
+    <div class="seta" aria-hidden="true">→</div>
+    <div class="no forte">Klingo<small>só pelo servidor</small></div>
+  </div>
+  <p class="nota">O navegador nunca fala direto com o Klingo e nunca recebe a chave dele.</p>
+</section>
+
+<section class="slide" aria-label="Slide 6: Fases">
+  <h2 tabindex="-1">Fases do projeto</h2>
+  <ol class="fases">
+    <li><b>0 · Provas na API</b><span>Testar o que o Klingo realmente grava</span><em class="espera">precisa do dono</em></li>
+    <li class="ok"><b>1 · Protótipo visual</b><span>Telas navegáveis com dados fictícios</span><em>pronto ✓</em></li>
+    <li><b>2 · Leitura real</b><span>Cadastro lido do Klingo, nada gravado</span></li>
+    <li><b>3 · Gravação com aprovação</b><span>A recepção aprova cada correção</span></li>
+    <li><b>4 · Check-in pela API</b><span>Registra a chegada das marcações do dia</span></li>
+    <li><b>5 · Abrir ao público</b><span>Liberação gradual, medindo erros</span></li>
+  </ol>
+</section>
+
+<section class="slide" aria-label="Slide 7: Decisões">
+  <h2 tabindex="-1">Decisões que faltam</h2>
+  <ol class="decisoes">
+    <li>Celular do paciente (QR code) ou tablet da recepção?</li>
+    <li>Gravar no Klingo direto ou com aprovação da recepção?</li>
+    <li>Criança sem CPF: usar o CPF do responsável?</li>
+    <li>Ligar com o "Minha vez" e mostrar a senha?</li>
+    <li>Preencher endereço pelo CEP com serviço público?</li>
+  </ol>
+</section>
+
+<section class="slide fim" aria-label="Slide 8: Próximo passo">
+  <h2 tabindex="-1">Próximo passo</h2>
+  <p class="lead">Um paciente de teste e uma marcação de hoje para provar a gravação e o check-in de verdade.</p>
+  <a class="ap-bt" href="index.html">Abrir o protótipo do check-in</a>
+</section>
+
+</main>
+
+<nav class="ap-nav" aria-label="Navegação da apresentação">
+  <button type="button" id="apAnt" class="ap-ic" aria-label="Slide anterior">‹</button>
+  <span id="apPos" class="ap-pos" aria-live="polite">1 / 8</span>
+  <button type="button" id="apProx" class="ap-ic" aria-label="Próximo slide">›</button>
+  <button type="button" id="apTela" class="ap-ic txt" aria-label="Tela cheia">⤢</button>
+</nav>
+<script src="js/apresentacao.js?v=20261204a"></script>
+</body>
+</html>

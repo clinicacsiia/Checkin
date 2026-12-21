@@ -1,6 +1,5 @@
 # Plano do Checkin CSI
 
-Versão 1.1 — 21/12/2026 / Mudança: duas filas (com marcação e sem marcação), senha, contato com WhatsApp e tela da recepção.
 Versão 1.0 — 03/12/2026 / Mudança: primeira versão (planejamento e protótipo visual).
 
 ## 1. Em linguagem simples
@@ -19,21 +18,6 @@ O paciente chega à clínica, lê o QR code da recepção (ou usa o tablet da re
 | 7. Pronto | "Chegada registrada" + número de cada marcação + "aguarde ser chamado" | `PUT /paciente`, leitura de volta, `POST /checkin` |
 
 Se algo falhar (Klingo fora do ar, campo não gravado, pré-cadastro sem CPF no Klingo), a tela **nunca** diz "pronto": mostra "Procure a recepção" com o número da marcação, e a recepção vê a pendência.
-
-### 2.1 Duas portas e duas filas (v1.1)
-Na tela inicial o paciente escolhe como veio:
-
-| Porta | Passos | Fila | Senha |
-|---|---|---|---|
-| **Tenho marcação para hoje** | identificação (CPF + nascimento) > marcações > **contato** > conferir cadastro > confirmar > pronto | **Com marcação** | `M-001`, `M-002`… |
-| **Vim sem marcação** | nome, nascimento, CPF (opcional) e o que precisa > **contato** > confirmar > pronto | **Sem marcação** | `S-001`, `S-002`… |
-
-- **Contato (as duas portas):** celular, "esse celular tem WhatsApp?" (sim / outro número / não usa), telefone fixo e e-mail. Celular, telefone e e-mail de quem tem cadastro vão para o Klingo como correção (regras 3 e 5 do `CLAUDE.md`). **O WhatsApp não existe na API do Klingo**: fica só com a fila, para a recepção e o webchat falarem com a pessoa.
-- **Ordem da fila:** *com marcação* = horário da marcação e, no empate, quem chegou primeiro; *sem marcação* = ordem de chegada. Quem chama de qual fila primeiro é decisão da recepção (a tela mostra as duas).
-- **Quem decide a fila é a integração**, não a tela: ao menos um check-in feito = com marcação; identificado mas sem marcação para hoje (ou nenhuma escolhida) = sem marcação.
-- **Dois toques = uma entrada:** quem já está esperando recebe a mesma senha. Quem volta depois de fazer check-in vê "você já fez o check-in" e não entra de novo.
-- **"Vim sem marcação" não lê o Klingo.** Nada do cadastro aparece; a recepção localiza ou cadastra a pessoa. O assunto é uma lista fechada (exame/consulta sem marcação, marcar, buscar resultado, outro), nunca texto livre, para não guardar dado de saúde.
-- **Tela da recepção** (`#/recepcao`, só no teste): as duas filas lado a lado, com senha, **só o primeiro nome**, horário, procedimento ou assunto, tempo de espera e botão **Chamar**. Na versão real ela vira uma aba do painel do webchat (mesma `fila_chegada`).
 
 ## 3. Arquitetura
 
@@ -60,21 +44,25 @@ Supabase (projeto do webchat, nrvuynjwcgwpjdptkiay)
 |---|---|---|
 | **0. Provas na API** | Teste do `PUT /paciente` campo a campo (com leitura de volta), formato real de `GET /paciente` (convênio, matrícula, validade), `POST /checkin` no dia, e se o id do voucher = número da marcação do relatório | **Dono:** um paciente de teste que autorize e uma marcação de hoje com a recepção avisada |
 | **1. Protótipo visual** ✅ | Telas navegáveis com dados fictícios, sem rede (este commit) | — |
-| 2. Leitura real | Identificação + cadastro lido do Klingo na tela. **Nada é gravado** | Fase 0 (formato do `GET /paciente`) |
-| 3. Gravação com aprovação | A correção vai para uma fila da recepção no painel do webchat; a atendente aprova e o sistema grava no Klingo | Fase 0 (quais campos gravam) |
-| 4. Check-in pela API | `POST /checkin` das marcações de hoje | Fase 0 (`POST /checkin` provado) |
+| 2. Leitura real ✅ | Identificação + cadastro lido do Klingo na tela. **Nada é gravado.** Banco e Edge Function `checkin-klingo` publicados em 04/12/2026, desligados (`checkin_ligado = nao`); tela com `?modo=real` | Para ligar: o dono escolhe o paciente de teste. O formato real de `GET /paciente` (convênio, matrícula) ainda é a provar |
+| 3. Gravação ✅ (código pronto, desligado) | `PUT /paciente` só do trecho alterado, só campos liberados em `checkin_campos_gravaveis`, com **leitura de volta**; o que o Klingo ignora vira pendência da recepção (`checkin_pendencia`). Parte 2 do banco e Edge Function v2 **ainda não aplicadas** | OK do dono para aplicar; Fase 0 para liberar cada campo além do celular |
+| 4. Check-in pela API ✅ (código pronto, desligado) | `POST /checkin` só de voucher de HOJE achado em `GET /vouchers`, confirmado lendo de volta (`checkin`/`atendido`) | OK do dono + teste real com uma marcação de hoje (`checkin_faz_checkin = sim`) |
+| 3b. Filhos ✅ (código pronto) | Etapa "Quem vai ser atendido?" para o responsável (ver §7) | Aplicar a parte 2 do banco |
 | 5. Abrir ao público | `checkin_grava_klingo = direto` para os campos provados, medindo erros por 2 semanas | Fases 3 e 4 estáveis |
 
 ## 5. Decisões do dono (ver também `pendencias-do-dono.md`)
 1. **Onde o paciente faz o check-in:** no próprio celular (QR code na recepção) ou num tablet/totem da recepção? Muda a tela inicial e a segurança (totem precisa "sair" sozinho após cada paciente).
 2. **Gravação no Klingo:** direto ou com aprovação da recepção? Sugestão: começar com aprovação (Fase 3) e liberar direto só os campos de contato.
 3. **Criança sem CPF:** check-in pelo CPF do responsável + nascimento da criança? (O webchat já tratou o caso em `klingo-autoatendimento.md` §10.)
-4. **Ligação com o "Minha vez"** (já decidido no desenho da v1.1: a senha `M-`/`S-` é a mesma fila; falta o dono confirmar) (`webchat/minha-vez`): o check-in deste programa coloca a pessoa na fila de chegada (`fila_chegada`) e mostra a senha? Sugestão: sim, para não ter dois "Cheguei".
+4. **Ligação com o "Minha vez"** (`webchat/minha-vez`): o check-in deste programa coloca a pessoa na fila de chegada (`fila_chegada`) e mostra a senha? Sugestão: sim, para não ter dois "Cheguei".
 5. **Endereço pelo CEP:** usar um serviço público de CEP (ex.: ViaCEP) para preencher rua, bairro e cidade? Envia só o CEP para fora.
 
-6. **Quem chamar primeiro** entre as duas filas (alternar? só a de marcação até certo horário?). Hoje a tela mostra as duas e a recepção escolhe.
-7. **Quem entra sem marcação e não está no Klingo:** guardar nome, nascimento e celular só na fila, por quanto tempo? Sugestão: apagar ao fim do dia.
-8. **Prioridade legal** (idoso, gestante, pessoa com deficiência): perguntar na tela e passar à frente na fila? Não foi feito.
+## 7. Pai e filhos: como se ligam
+- **No Klingo não há ligação.** A API (`swagger-1.0.0.json`) não tem responsável, dependente nem parentesco: o filho é um paciente comum (id `P…`), achado por CPF + nascimento; o único dado do pai/mãe é o texto `mae`, que às vezes nem grava.
+- **A ligação está no nosso banco (webchat):** `app_filho.responsavel_id` → `app_paciente` (celular + PIN, com CPF e nascimento do responsável).
+- **No check-in:** o responsável se identifica com o **próprio** CPF + nascimento (conferidos no Klingo). O banco acha a conta do webchat com o mesmo hash de CPF + nascimento e lista os filhos ativos: só **primeiro nome e nascimento** vão ao navegador. Ao escolher um filho, o servidor o procura no Klingo (1º pelo CPF dele; 2º pelo celular do responsável + nascimento da criança) e **só aceita se nome e nascimento conferirem**. Não achou → "procure a recepção" (nunca cria pré-cadastro).
+- **CPF repetido:** 42 de 168 filhos tinham o CPF do responsável. O CPF acha o pai, o nascimento não bate, e a busca cai para o celular. Gêmeos: o nome decide.
+- **Limite conhecido:** criança cadastrada só pela recepção do Klingo (nunca pelo webchat) não está em `app_filho` e não aparece na lista; o responsável pode fazer o check-in dela digitando o CPF + nascimento **da criança**, se ela tiver CPF próprio.
 
 ## 6. Fora do escopo (por enquanto)
 Cartão SUS, órgão expedidor, nome social e tipo de logradouro (não existem na API), troca de nome e de convênio (ficam com a recepção), foto de documento e de carteirinha.
