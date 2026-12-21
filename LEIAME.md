@@ -10,6 +10,7 @@ Check-in do paciente na chegada: identificação por CPF + nascimento, marcaçõ
 | Fases, fluxo e arquitetura | `docs/PLANO.md` |
 | Cada campo da tela do Klingo e de onde vem | `docs/campos-cadastro.md` |
 | O que depende do dono | `docs/pendencias-do-dono.md` |
+| As duas filas (com e sem marcação) | `docs/PLANO.md` §2.1 e `supabase/LEIAME.md` |
 
 ## Abrir
 Abra a página publicada (https://clinicacsiia.github.io/Checkin/). Só produção: não há modo de teste na tela.

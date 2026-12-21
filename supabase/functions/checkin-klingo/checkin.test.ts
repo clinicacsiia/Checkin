@@ -13,6 +13,7 @@ const bd = (o: Record<string, unknown> = {}) => (nome: string, args: Record<stri
     checkin_opcoes: { modo: "sim", grava: "nao", faz_checkin: "nao", campos: ["contato_celular"] },
     checkin_operacao_iniciar: { ok: true, nova: true }, checkin_operacao_concluir: { ok: true }, checkin_pendencia_registrar: { ok: true, registrada: true },
     checkin_filhos_listar: { ok: true, filhos: [] }, checkin_sessao_filho: { ok: true },
+    checkin_fila_entrar: { ok: true, tipo: "sem_marcacao", senha: 5, posicao: 2, a_frente: 1, ja_estava: false },
   };
   return Promise.resolve({ data: nome in o ? o[nome] : padrao[nome] });
 };
@@ -198,11 +199,84 @@ await t("escolher eu: volta ao responsável", async () => {
   assert.deepEqual((await tratar({ acao: "escolher", sessao: TOKEN, filho: "eu" }, d())).corpo, { ok: true });
   assert.ok(chamadas.some((c) => c.startsWith("checkin_sessao_filho") && c.includes('"p_filho":null')));
 });
-await t("estado: o que está ligado, sem a lista de campos nem dado de ninguém", async () => { assert.deepEqual((await tratar({ acao: "estado" }, d({ checkin_opcoes: { modo: "teste", grava: "direto", campos: ["x_y"] } }))).corpo, { ok: true, modo: "teste", grava: "direto", faz_checkin: "nao" }); });
+await t("estado: o que está ligado, sem a lista de campos nem dado de ninguém", async () => { assert.deepEqual((await tratar({ acao: "estado" }, d({ checkin_opcoes: { modo: "teste", grava: "direto", campos: ["x_y"] } }))).corpo, { ok: true, modo: "teste", grava: "direto", faz_checkin: "nao", fila: "nao" }); });
 await t("erro do Klingo vira resposta genérica", async () => {
   const quebra: any = { ...api(), login: async () => { throw new Error("CPF 52998224725 deu erro"); } };
   const r = await tratar({ acao: "cadastro", sessao: TOKEN }, { rpc: bd(), api: quebra, hoje: () => "x" });
   assert.ok(!JSON.stringify(r).includes("52998224725"));
 });
 await t("data de Brasília", () => { assert.equal(hojeBrasilia(new Date("2026-12-05T01:30:00Z")), "2026-12-04"); });
+
+// ---------------------------------------------------------------- filas (parte 3)
+const FILA_LIGADA = { checkin_opcoes: { modo: "sim", grava: "nao", faz_checkin: "nao", fila: "sim", campos: [] } };
+const CONTATO = { celular: "(71) 98888-7777", telefone: "", email: "Teste@Exemplo.com", whatsapp: "71988887777" };
+const chamadaFila = () => { const c = chamadas.find((x) => x.startsWith("checkin_fila_entrar:")); return c ? JSON.parse(c.slice("checkin_fila_entrar:".length)) : null; };
+await t("estado: a chave da fila liga a tela nova", async () => {
+  assert.equal((await tratar({ acao: "estado" }, d(FILA_LIGADA))).corpo.fila, "sim");
+});
+await t("sem marcação: só nome, assunto e contato; não toca no Klingo; devolve a senha e a posição", async () => {
+  const quebra: any = new Proxy({}, { get: () => () => { throw new Error("não deveria falar com o Klingo"); } });
+  const r = await tratar({ acao: "fila_entrar", nome: "maria  de teste", motivo: "exame", contato: CONTATO }, { rpc: bd(), api: quebra, hoje: () => "2026-12-04" });
+  assert.deepEqual(r.corpo, { ok: true, fila: { tipo: "sem_marcacao", senha: 5, posicao: 2, a_frente: 1 } });
+  assert.deepEqual(chamadaFila(), { p_tipo: "sem_marcacao", p_nome: "MARIA DE TESTE", p_telefone: "71988887777", p_email: "teste@exemplo.com", p_whatsapp: "71988887777", p_motivo: "exame", p_hora: "" });
+});
+await t("sem marcação: entrada inválida nem chega ao banco (nome de uma palavra, assunto fora da lista, celular fixo, e-mail ruim, WhatsApp curto)", async () => {
+  for (const ruim of [{ nome: "Maria" }, { motivo: "texto livre" }, { contato: { ...CONTATO, celular: "7133334444" } }, { contato: { ...CONTATO, email: "x" } }, { contato: { ...CONTATO, whatsapp: "123" } }, { nome: 5 }]) {
+    chamadas = [];
+    const r = await tratar({ acao: "fila_entrar", nome: "MARIA DE TESTE", motivo: "exame", contato: CONTATO, ...ruim }, d());
+    assert.equal(r.status, 400); assert.equal(r.corpo.motivo, "formato"); assert.equal(chamadaFila(), null);
+  }
+});
+await t("sem marcação: desligada, teto do dia e erro do banco viram respostas honestas, sem detalhe", async () => {
+  const f = (o: unknown) => tratar({ acao: "fila_entrar", nome: "MARIA DE TESTE", motivo: "exame", contato: CONTATO }, d({ checkin_fila_entrar: o }));
+  assert.equal((await f({ ok: false, motivo: "desligado" })).corpo.motivo, "desligado");
+  assert.equal((await f({ ok: false, motivo: "limite" })).corpo.motivo, "bloqueado");
+  assert.equal((await f({ ok: false, motivo: "qualquer coisa" })).corpo.motivo, "formato");
+  assert.equal((await f(null)).corpo.motivo, "erro");
+});
+await t("sem marcação: WhatsApp vazio = não usa WhatsApp (vai vazio ao banco)", async () => {
+  await tratar({ acao: "fila_entrar", nome: "MARIA DE TESTE", motivo: "marcar", contato: { ...CONTATO, whatsapp: "" } }, d());
+  assert.equal(chamadaFila().p_whatsapp, ""); assert.equal(chamadaFila().p_motivo, "marcar");
+});
+await t("confirmar com a fila DESLIGADA (padrão): resposta igual à de antes (sem `fila`) e o banco da fila nem é chamado", async () => {
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: [], contato: CONTATO }, d());
+  assert.ok(!("fila" in r.corpo), "resposta idêntica à de antes"); assert.equal(chamadaFila(), null);
+});
+await t("confirmar sem `contato` (tela antiga) não entra na fila, mesmo ligada", async () => {
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: [] }, d(FILA_LIGADA));
+  assert.equal(r.corpo.fila, null); assert.equal(chamadaFila(), null);
+});
+await t("confirmar: marcação DE HOJE conferida no Klingo → fila COM marcação, com a hora; nome vem do Klingo, não da tela", async () => {
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: ["7"], contato: CONTATO, nome: "NOME FALSO DA TELA" }, d({ ...FILA_LIGADA, checkin_fila_entrar: { ok: true, tipo: "com_marcacao", senha: 6, posicao: 1, a_frente: 0 } }));
+  assert.deepEqual(r.corpo.fila, { tipo: "com_marcacao", senha: 6, posicao: 1, a_frente: 0 });
+  const p = chamadaFila(); assert.equal(p.p_tipo, "com_marcacao"); assert.equal(p.p_nome, "PACIENTE DE TESTE"); assert.equal(p.p_hora, "08:20"); assert.equal(p.p_motivo, "");
+});
+await t("confirmar: mesmo com o check-in da API DESLIGADO, a marcação é conferida no Klingo e a pessoa entra na fila com marcação", async () => {
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: ["7"], contato: CONTATO }, d(FILA_LIGADA));
+  assert.equal(chamadaFila().p_tipo, "com_marcacao"); assert.ok(r.corpo.fila); assert.equal(r.corpo.checkin_desligado, true);
+});
+await t("confirmar: id de marcação que NÃO é de hoje (ou inventado) não vale: vai para a fila sem marcação", async () => {
+  await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: ["8", "999"], contato: CONTATO }, d(FILA_LIGADA));
+  const p = chamadaFila(); assert.equal(p.p_tipo, "sem_marcacao"); assert.equal(p.p_motivo, "outro"); assert.equal(p.p_hora, "");
+});
+await t("confirmar: identificado e sem marcação nenhuma → fila sem marcação", async () => {
+  await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: [], contato: CONTATO }, d(FILA_LIGADA));
+  assert.equal(chamadaFila().p_tipo, "sem_marcacao");
+});
+await t("confirmar: falha na fila NÃO derruba o resto (cadastro e check-in seguem) e `fila` vem nula", async () => {
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: ["7"], contato: CONTATO }, d({ ...FILA_LIGADA, checkin_fila_entrar: { ok: false, motivo: "limite" } }));
+  assert.equal(r.status, 200); assert.equal(r.corpo.ok, true); assert.equal(r.corpo.fila, null);
+  const r2 = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: ["7"], contato: CONTATO }, { rpc: bd(FILA_LIGADA), api: { ...api(), paciente: async () => { throw new Error("klingo fora"); } }, hoje: () => "2026-12-04" });
+  assert.equal(r2.corpo.ok, true); assert.equal(r2.corpo.fila, null);
+});
+await t("confirmar: contato inválido não entra na fila", async () => {
+  const r = await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: ["7"], contato: { ...CONTATO, celular: "123" } }, d(FILA_LIGADA));
+  assert.equal(r.corpo.fila, null); assert.equal(chamadaFila(), null);
+});
+await t("a fila nunca recebe CPF, nascimento, procedimento nem token", async () => {
+  await tratar({ acao: "confirmar", sessao: TOKEN, alteracoes: {}, marcacoes: ["7"], contato: CONTATO }, d(FILA_LIGADA));
+  const enviado = chamadas.find((x) => x.startsWith("checkin_fila_entrar:"))!;
+  assert.ok(!/52998224725|1990|ULTRASSOM|"t{20}/.test(enviado), enviado);
+});
+
 console.log(`${n} verificações OK`);

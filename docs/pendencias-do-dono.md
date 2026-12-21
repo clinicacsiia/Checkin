@@ -1,8 +1,18 @@
 # O que depende do dono
 
-Atualizado em 06/12/2026.
+Atualizado em 21/12/2026.
 
 > Conferência de 06/12/2026: a parte 2 do banco e a função v2 **já estão aplicadas**, e as chaves `checkin_*` já estão ligadas para todos (ver `supabase/LEIAME.md`). Os itens A e B abaixo estão cumpridos; o que continua aberto é provar na prática (itens 2 e 3), o botão do painel (D) e o cron de limpeza (8).
+
+## Rodada de 21/12/2026: duas filas (com marcação e sem marcação) — código pronto, NADA aplicado
+Tela, Edge Function v3 e `supabase/checkin-parte3-fila.sql` testados sem rede (tela no navegador, 44 verificações da função, 33 do banco em Postgres 16 local). **Nada foi aplicado e a chave `checkin_fila` nasce em `nao`**: até você mandar, o check-in é o de sempre.
+
+| # | Pendência | Link |
+|---|---|---|
+| F1 | **OK para aplicar** `supabase/checkin-parte3-fila.sql` e **publicar** a função v3 (nessa ordem; passos em `supabase/LEIAME.md`). Ele **acrescenta 4 colunas** à `fila_chegada` do "Minha vez" e **troca duas funções** (`fila_posicao`, `checkin_opcoes`). Não liga nada sozinho | https://supabase.com/dashboard/project/nrvuynjwcgwpjdptkiay/sql/new |
+| F2 | Pedir ao desenvolvedor do painel do webchat as **duas colunas** (com e sem marcação) e um "Chamar" por fila, usando `checkin_fila_listar()` e `checkin_fila_chamar_proximo(tipo)` | — |
+| F3 | Decidir: **qual fila a recepção chama primeiro**, **prioridade legal** e **por quanto tempo guardar** nome e telefone da fila (`PLANO.md` §5 itens 6 a 8) | — |
+| F4 | Depois de aplicar, ligar: `update public.config set valor = 'sim' where chave = 'checkin_fila';` (desligar: `'nao'`) | https://supabase.com/dashboard/project/nrvuynjwcgwpjdptkiay/sql/new |
 
 ## Já resolvido nesta rodada
 - Fase 2 (leitura real) no ar, **desligada**: banco aplicado e Edge Function `checkin-klingo` publicada no projeto https://supabase.com/dashboard/project/nrvuynjwcgwpjdptkiay (ver `supabase/LEIAME.md`).

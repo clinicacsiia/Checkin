@@ -1,8 +1,8 @@
-// FLUXOGRAMA: entrada (POST JSON da página do Checkin, ação identificar | marcacoes | cadastro | confirmar) -> validação (origem permitida; corpo até 4 KB; modo, limite por CPF e limite global conferidos pelo BANCO)
+// FLUXOGRAMA: entrada (POST JSON da página do Checkin, ação identificar | marcacoes | cadastro | confirmar | fila_entrar) -> validação (origem permitida; corpo até 4 KB; modo, limite por CPF e limite global conferidos pelo BANCO)
 //   -> lógica (checkin.ts: identidade no Klingo, sessão de 15 min no banco, leitura do cadastro e das marcações de hoje só na memória) -> saída (JSON enxuto; nada de dado de paciente em log, erro ou banco)
 // Versão 1.0 — 04/12/2026 / Mudança: primeira versão (Fase 2, só leitura; não grava nada no Klingo).
 // Publicar com verify_jwt=false (a página não tem login do Supabase; quem protege é o token de sessão, conferido pelo banco).
-// Secret: KLINGO_APP_TOKEN (o mesmo das outras funções). RPCs (só service_role): checkin_tentativa, checkin_sessao_abrir, checkin_sessao_validar, checkin_evento_gravar,
+// Secret: KLINGO_APP_TOKEN (o mesmo das outras funções). RPCs (só service_role): checkin_tentativa, checkin_sessao_abrir, checkin_sessao_validar, checkin_evento_gravar, checkin_fila_entrar (parte 3),
 // checkin_sessao_encerrar, klingo_identidade_registrar, klingo_cota_pegar, klingo_cota_429. Aplicar supabase/checkin-parte1-leitura.sql ANTES de publicar.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { cotaGlobal, KlingoApi } from "./klingo-api.ts";

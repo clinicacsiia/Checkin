@@ -1,6 +1,7 @@
 /*
  * FLUXOGRAMA: entrada (chamadas de js/checkin.js) -> validação (nenhuma: quem valida é a Edge Function) -> lógica (POST na Edge Function checkin-klingo; o navegador
  *   NUNCA fala com o Klingo nem guarda o token dele) -> saída (respostas {ok, ...} descritas em cada função abaixo).
+ * Versão 3.0 — 21/12/2026 / Mudança: duas filas (estado().fila, entrarSemMarcacao, confirmar com contato e fila).
  * Versão 2.0 — 04/12/2026 / Mudança: filhos (filhos, escolher), estado() do servidor e confirmar() com gravação e check-in reais (o servidor decide pelas chaves checkin_*).
  * Versão 1.0 — 04/12/2026 / Mudança: primeira versão (Fase 2: LEITURA real).
  *
@@ -21,15 +22,16 @@
     if (!j) throw new Error('resposta');
     return j;
   }
+  const converteFila = (f) => (f && typeof f === 'object' ? { tipo: f.tipo === 'com_marcacao' ? 'com_marcacao' : 'sem_marcacao', senha: f.senha, posicao: f.posicao, aFrente: f.a_frente } : null);
   const exigir = (j) => { if (!j.ok) throw new Error(j.motivo || 'erro'); return j; };
 
   window.CSI_CHECKIN_INTEGRACAO = {
     modo: 'real',
 
-    /** O que está ligado no servidor: {modo: nao|teste|sim, grava: nao|direto, faz_checkin: nao|sim}. Falha = tudo desligado. */
+    /** O que está ligado no servidor: {modo: nao|teste|sim, grava: nao|direto, faz_checkin: nao|sim, fila: nao|sim}. Falha = tudo desligado. */
     async estado() {
-      try { const j = await chamar({ acao: 'estado' }); return j.ok ? { modo: j.modo, grava: j.grava, faz_checkin: j.faz_checkin } : { modo: 'nao', grava: 'nao', faz_checkin: 'nao' }; }
-      catch (e) { return { modo: 'nao', grava: 'nao', faz_checkin: 'nao' }; }
+      try { const j = await chamar({ acao: 'estado' }); return j.ok ? { modo: j.modo, grava: j.grava, faz_checkin: j.faz_checkin, fila: j.fila === 'sim' ? 'sim' : 'nao' } : { modo: 'nao', grava: 'nao', faz_checkin: 'nao', fila: 'nao' }; }
+      catch (e) { return { modo: 'nao', grava: 'nao', faz_checkin: 'nao', fila: 'nao' }; }
     },
 
     async identificar({ cpf, nascimento }) {
@@ -49,9 +51,22 @@
     },
     async marcacoesDeHoje(sessao) { return exigir(await chamar({ acao: 'marcacoes', sessao })).marcacoes; },
     async lerCadastro(sessao) { return exigir(await chamar({ acao: 'cadastro', sessao })).cadastro; },
-    async confirmar(sessao, { alteracoes, marcacoes, manter }) {
-      const j = exigir(await chamar({ acao: 'confirmar', sessao, alteracoes, marcacoes, manter: manter === true }));
-      return { ok: true, gravados: j.gravados, pendentes: j.pendentes, checkin: j.checkin, checkin_desligado: j.checkin_desligado === true };
+    /**
+     * contato = {celular, telefone, email, whatsapp} (só dígitos; whatsapp '' = não usa). Com contato e a fila ligada no servidor, quem confirmou entra na fila certa.
+     * -> {ok, gravados, pendentes, checkin, checkin_desligado, fila: Fila | null}   Fila = {tipo: 'com_marcacao'|'sem_marcacao', senha, posicao, aFrente}
+     *    (fila nula com a fila ligada = não entrou: a tela manda procurar a recepção)
+     */
+    async confirmar(sessao, { alteracoes, marcacoes, manter, contato }) {
+      const j = exigir(await chamar({ acao: 'confirmar', sessao, alteracoes, marcacoes, manter: manter === true, contato }));
+      return { ok: true, gravados: j.gravados, pendentes: j.pendentes, checkin: j.checkin, checkin_desligado: j.checkin_desligado === true, fila: converteFila(j.fila) };
+    },
+    /**
+     * "Vim sem marcação": nome completo, assunto (exame | marcar | resultado | outro) e contato. Não identifica no Klingo e não lê nada dele.
+     * -> {ok: true, fila: Fila} | {ok: false, motivo: 'desligado' | 'bloqueado' | 'formato' | 'erro'}
+     */
+    async entrarSemMarcacao({ nome, motivo, contato }) {
+      try { const j = await chamar({ acao: 'fila_entrar', nome, motivo, contato }); return j.ok ? { ok: true, fila: converteFila(j.fila) } : { ok: false, motivo: ['desligado', 'bloqueado', 'formato'].includes(j.motivo) ? j.motivo : 'erro' }; }
+      catch (e) { return { ok: false, motivo: 'erro' }; }
     },
   };
 })();
