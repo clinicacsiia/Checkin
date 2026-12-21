@@ -1,6 +1,6 @@
 # Plano do Checkin CSI
 
-Versão 1.1 — 21/12/2026 / Mudança: duas filas (com marcação e sem marcação), senha, contato com WhatsApp (§2.1; código pronto, banco NÃO aplicado).
+Versão 1.1 — 21/12/2026 / Mudança: duas filas (com marcação e sem marcação), senha, contato com WhatsApp (§2.1; banco parte 3 e função v3 aplicados e fila LIGADA em 21/12/2026).
 Versão 1.0 — 03/12/2026 / Mudança: primeira versão (planejamento e protótipo visual).
 
 ## 1. Em linguagem simples
@@ -20,7 +20,7 @@ O paciente chega à clínica, lê o QR code da recepção (ou usa o tablet da re
 
 Se algo falhar (Klingo fora do ar, campo não gravado, pré-cadastro sem CPF no Klingo), a tela **nunca** diz "pronto": mostra "Procure a recepção" com o número da marcação, e a recepção vê a pendência.
 
-### 2.1 Duas portas e duas filas (v1.1: código pronto e testado; banco parte 3 NÃO aplicada; chave `checkin_fila = nao`)
+### 2.1 Duas portas e duas filas (v1.1: aplicada na produção e **ligada** em 21/12/2026, `checkin_fila = sim`; desligar: `nao`)
 Com `checkin_fila = sim` a tela inicial passa a ter duas portas. Com `nao` (padrão) tudo continua como na §2.
 
 | Porta | Passos | Fila |
@@ -73,7 +73,7 @@ Supabase (projeto do webchat, nrvuynjwcgwpjdptkiay)
 1. **Onde o paciente faz o check-in:** no próprio celular (QR code na recepção) ou num tablet/totem da recepção? Muda a tela inicial e a segurança (totem precisa "sair" sozinho após cada paciente).
 2. **Gravação no Klingo:** direto ou com aprovação da recepção? Sugestão: começar com aprovação (Fase 3) e liberar direto só os campos de contato.
 3. **Criança sem CPF:** check-in pelo CPF do responsável + nascimento da criança? (O webchat já tratou o caso em `klingo-autoatendimento.md` §10.)
-4. **Ligação com o "Minha vez"** (`webchat/minha-vez`): o check-in deste programa coloca a pessoa na fila de chegada (`fila_chegada`) e mostra a senha. **Feito na v1.1 (§2.1), desligado até o dono aplicar a parte 3 do banco.** Quem usa o "Minha vez" direto (sem passar por aqui) continua entrando como `sem_marcacao`: falta decidir se o "Minha vez" também deve olhar a marcação do dia.
+4. **Ligação com o "Minha vez"** (`webchat/minha-vez`): o check-in deste programa coloca a pessoa na fila de chegada (`fila_chegada`) e mostra a senha. **Feito na v1.1 (§2.1), aplicado e ligado em 21/12/2026.** Quem usa o "Minha vez" direto (sem passar por aqui) continua entrando como `sem_marcacao`: falta decidir se o "Minha vez" também deve olhar a marcação do dia.
 5. **Endereço pelo CEP:** usar um serviço público de CEP (ex.: ViaCEP) para preencher rua, bairro e cidade? Envia só o CEP para fora.
 
 ## 7. Pai e filhos: como se ligam
