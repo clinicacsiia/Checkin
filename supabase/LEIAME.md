@@ -6,10 +6,17 @@ O Checkin usa o **mesmo projeto Supabase do webchat** (`nrvuynjwcgwpjdptkiay`). 
 |---|---|---|
 | `checkin-parte1-leitura.sql` | Fase 2: sessão de 15 min, limite de tentativas, eventos sem valores, chaves `checkin_*` | **Aplicado** (migrações `checkin_parte1a_tabelas` e `checkin_parte1b_funcoes`). Tudo **desligado** (`checkin_ligado = nao`) |
 | `checkin-parte2-filhos-gravacao.sql` | Fases 3 e 4: filhos do responsável (`app_filho`), sessão do filho, `checkin_operacao` (uma escrita por chave), `checkin_pendencia` (fila da recepção), `checkin_opcoes()`, chave `checkin_campos_gravaveis` | **Aplicado** (migração `checkin_parte2_filhos_gravacao`). Testado em Postgres 16 local (`testes/banco/`) |
+| `checkin-parte3-fila.sql` | **Duas filas** (com e sem marcação) sobre a `fila_chegada` do "Minha vez": colunas `tipo`, `whatsapp`, `motivo`, `hora_marcada`; `checkin_fila_entrar` (Edge Function), `checkin_fila_listar` e `checkin_fila_chamar_proximo(tipo)` (equipe); troca `fila_posicao` (conta só a fila do mesmo tipo) e `checkin_opcoes` (acrescenta `fila`) | **NÃO aplicado.** Testado em Postgres 16 local (`testes/banco/`, 33 verificações). Chave `checkin_fila` nasce `nao` |
 | `functions/checkin-klingo/` | Edge Function. v1 (Fase 2): identifica e lê. **v2 (neste repositório): filhos, `PUT /paciente` com leitura de volta, `POST /checkin`, pendências** | **v2 publicada** (`verify_jwt=false`, só a origem do GitHub Pages) |
 
 Cada mudança traz fluxograma, versão e rollback no cabeçalho. Desenho em `docs/PLANO.md` §3.
-Testes: `testes/banco/` (banco local), `node --experimental-strip-types supabase/functions/checkin-klingo/checkin.test.ts` (função) e `npm test` em `testes/` (telas).
+Testes: `testes/banco/` (banco local; a parte 3 tem a linha própria no `LEIAME.md` de lá), `node --experimental-strip-types supabase/functions/checkin-klingo/checkin.test.ts` (função) e `npm test` em `testes/` (telas).
+
+## Como ligar as duas filas (só o dono; ver `docs/PLANO.md` §2.1)
+1. Aplicar `checkin-parte3-fila.sql` (SQL Editor ou migração `checkin_parte3_fila`). É idempotente. **Mexe em objetos do webchat:** `alter table fila_chegada add column` (4 colunas, com padrão, sem reescrever dado) e `create or replace` de `fila_posicao` (o corpo antigo está no rollback do cabeçalho). Linhas antigas viram `sem_marcacao` e a posição delas não muda.
+2. Publicar `functions/checkin-klingo/` v3 (todos os arquivos, `verify_jwt=false`). Pode ser antes ou depois do passo 1: sem a chave `fila`, a função responde como antes.
+3. `update public.config set valor = 'sim' where chave = 'checkin_fila';` abre as duas portas. `'nao'` volta ao check-in de sempre (a tela se ajusta sozinha). `checkin_fila_max_dia` (padrão 300) é o teto de entradas por dia.
+4. Recepção: enquanto o painel do webchat não mostra as duas filas, `select public.checkin_fila_listar();` (equipe) lista as duas e `select public.checkin_fila_chamar_proximo('com_marcacao');` chama a próxima daquela fila.
 
 ## Como ligar (só o dono)
 1. SQL Editor: https://supabase.com/dashboard/project/nrvuynjwcgwpjdptkiay/sql/new

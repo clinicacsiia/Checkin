@@ -1,5 +1,6 @@
 # Plano do Checkin CSI
 
+Versão 1.1 — 21/12/2026 / Mudança: duas filas (com marcação e sem marcação), senha, contato com WhatsApp (§2.1; código pronto, banco NÃO aplicado).
 Versão 1.0 — 03/12/2026 / Mudança: primeira versão (planejamento e protótipo visual).
 
 ## 1. Em linguagem simples
@@ -18,6 +19,24 @@ O paciente chega à clínica, lê o QR code da recepção (ou usa o tablet da re
 | 7. Pronto | "Chegada registrada" + número de cada marcação + "aguarde ser chamado" | `PUT /paciente`, leitura de volta, `POST /checkin` |
 
 Se algo falhar (Klingo fora do ar, campo não gravado, pré-cadastro sem CPF no Klingo), a tela **nunca** diz "pronto": mostra "Procure a recepção" com o número da marcação, e a recepção vê a pendência.
+
+### 2.1 Duas portas e duas filas (v1.1: código pronto e testado; banco parte 3 NÃO aplicada; chave `checkin_fila = nao`)
+Com `checkin_fila = sim` a tela inicial passa a ter duas portas. Com `nao` (padrão) tudo continua como na §2.
+
+| Porta | Passos | Fila |
+|---|---|---|
+| **Tenho marcação para hoje** | identificação (CPF + nascimento) > [quem] > marcações > **contato** > conferir cadastro > confirmar > pronto | **Com marcação** |
+| **Vim sem marcação** | nome completo e o que precisa > **contato** > confirmar > pronto | **Sem marcação** |
+
+- **Contato (as duas portas):** celular, "esse celular tem WhatsApp?" (sim / outro número / não usa), telefone fixo e e-mail. Quem tem cadastro: celular, telefone e e-mail seguem para o Klingo como correção (regras 3 e 5 do `CLAUDE.md`; e-mail continua obrigatório). Quem veio sem marcação: e-mail só se tiver. **O WhatsApp não existe na API do Klingo**: fica só na fila, para a recepção e o webchat falarem com a pessoa.
+- **A fila é a `fila_chegada` do "Minha vez"** (não é uma tabela nova): mesma senha do dia (um número só, sem prefixo), mesmo painel, mesmos avisos. A parte 3 do banco acrescenta `tipo` (`com_marcacao`/`sem_marcacao`), `whatsapp`, `motivo` (lista fechada) e `hora_marcada`. Linhas antigas valem como `sem_marcacao`.
+- **Ordem:** cada fila segue a **ordem de chegada** (igual ao `fila_chamar_proximo` de hoje). `fila_posicao` passa a contar só a fila do mesmo tipo.
+- **Quem decide a fila é o servidor:** a função confere no Klingo (`GET /vouchers`) se a marcação escolhida é mesmo de hoje; só assim entra na fila com marcação. Id inventado ou de outro dia = fila sem marcação. O nome vem do cadastro do Klingo, nunca da tela.
+- **Dois toques = uma entrada:** mesma pessoa (nome + telefone) no mesmo dia recebe a mesma senha; quem entrou sem marcação e depois faz o check-in de uma marcação **muda de fila e mantém a senha**.
+- **Falha na fila nunca derruba o resto:** o cadastro e o check-in seguem; a tela final mostra "Não conseguimos colocar você na fila. Diga na recepção que você chegou." e **nunca** o "pronto".
+- **LGPD:** "vim sem marcação" **não lê o Klingo** e **não pede CPF nem nascimento**. A fila guarda só nome, telefone, e-mail, WhatsApp, assunto (lista fechada) e a hora da marcação. Nada de procedimento, CPF ou texto livre.
+- **Recepção:** `checkin_fila_listar()` (as duas filas, com contato) e `checkin_fila_chamar_proximo(tipo)` (só equipe). **Falta o painel do webchat usar essas duas funções** (duas colunas e um "Chamar" por fila). O "chamar próximo" antigo continua valendo e chama o mais antigo das duas filas.
+- **Limite:** `checkin_fila_max_dia` (padrão 300 entradas por dia, contando também as do check-in sem login do webchat).
 
 ## 3. Arquitetura
 
@@ -54,7 +73,7 @@ Supabase (projeto do webchat, nrvuynjwcgwpjdptkiay)
 1. **Onde o paciente faz o check-in:** no próprio celular (QR code na recepção) ou num tablet/totem da recepção? Muda a tela inicial e a segurança (totem precisa "sair" sozinho após cada paciente).
 2. **Gravação no Klingo:** direto ou com aprovação da recepção? Sugestão: começar com aprovação (Fase 3) e liberar direto só os campos de contato.
 3. **Criança sem CPF:** check-in pelo CPF do responsável + nascimento da criança? (O webchat já tratou o caso em `klingo-autoatendimento.md` §10.)
-4. **Ligação com o "Minha vez"** (`webchat/minha-vez`): o check-in deste programa coloca a pessoa na fila de chegada (`fila_chegada`) e mostra a senha? Sugestão: sim, para não ter dois "Cheguei".
+4. **Ligação com o "Minha vez"** (`webchat/minha-vez`): o check-in deste programa coloca a pessoa na fila de chegada (`fila_chegada`) e mostra a senha. **Feito na v1.1 (§2.1), desligado até o dono aplicar a parte 3 do banco.** Quem usa o "Minha vez" direto (sem passar por aqui) continua entrando como `sem_marcacao`: falta decidir se o "Minha vez" também deve olhar a marcação do dia.
 5. **Endereço pelo CEP:** usar um serviço público de CEP (ex.: ViaCEP) para preencher rua, bairro e cidade? Envia só o CEP para fora.
 
 ## 7. Pai e filhos: como se ligam
@@ -63,6 +82,10 @@ Supabase (projeto do webchat, nrvuynjwcgwpjdptkiay)
 - **No check-in:** o responsável se identifica com o **próprio** CPF + nascimento (conferidos no Klingo). O banco acha a conta do webchat com o mesmo hash de CPF + nascimento e lista os filhos ativos: só **primeiro nome e nascimento** vão ao navegador. Ao escolher um filho, o servidor o procura no Klingo (1º pelo CPF dele; 2º pelo celular do responsável + nascimento da criança) e **só aceita se nome e nascimento conferirem**. Não achou → "procure a recepção" (nunca cria pré-cadastro).
 - **CPF repetido:** 42 de 168 filhos tinham o CPF do responsável. O CPF acha o pai, o nascimento não bate, e a busca cai para o celular. Gêmeos: o nome decide.
 - **Limite conhecido:** criança cadastrada só pela recepção do Klingo (nunca pelo webchat) não está em `app_filho` e não aparece na lista; o responsável pode fazer o check-in dela digitando o CPF + nascimento **da criança**, se ela tiver CPF próprio.
+
+6. **Qual fila a recepção chama primeiro** (alternar? só a com marcação até certo horário?). Hoje há um "chamar próximo" por fila; a escolha é da recepção.
+7. **Quanto tempo guardar** nome, telefone e WhatsApp de quem entra pela fila. Hoje a `fila_chegada` já guarda nome, e-mail e telefone do "Minha vez"; a regra de limpeza dela é do webchat. Sugestão: apagar ao fim do dia.
+8. **Prioridade legal** (idoso, gestante, pessoa com deficiência): perguntar na tela e passar à frente? Não foi feito.
 
 ## 6. Fora do escopo (por enquanto)
 Cartão SUS, órgão expedidor, nome social e tipo de logradouro (não existem na API), troca de nome e de convênio (ficam com a recepção), foto de documento e de carteirinha.

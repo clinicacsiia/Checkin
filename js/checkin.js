@@ -1,7 +1,9 @@
 /*
  * FLUXOGRAMA: entrada (toques e digitação do paciente) -> validação (formato: CPF, datas, celular, CEP, e-mail)
- *   -> lógica (etapas: início > identificação > marcações > conferir > corrigir > confirmar > pronto; só a TELA, sem regra de negócio)
+ *   -> lógica (etapas: início > identificação > marcações > conferir > corrigir > confirmar > pronto; só a TELA, sem regra de negócio.
+ *      Com a chave de fila ligada no servidor (estado().fila = 'sim') há DUAS PORTAS: "tenho marcação" (… > marcações > contato > conferir > …) e "vim sem marcação" (dados > contato > confirmar > pronto))
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 3.0 — 21/12/2026 / Mudança: duas portas e duas filas, passo de contato com WhatsApp e senha na tela final (tudo só com a chave de fila ligada no servidor).
  * Versão 2.0 — 04/12/2026 / Mudança: etapa "Quem vai ser atendido?" (responsável + filhos), mensagens conforme o que está ligado no servidor e tela final sem "pronto" falso.
  * Versão 1.0 — 03/12/2026 / Mudança: primeira versão (protótipo visual).
  *
@@ -9,7 +11,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261211b';
+  const VERSAO = '20261221a';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -89,13 +91,21 @@
   const exibir = (C, v) => (v ? (mostrar[C.tipo] ? mostrar[C.tipo](v) : v) : '');
 
   // ---------- estado ----------
-  const E = { etapa: 'inicio', sessao: null, filhos: [], opcoes: { modo: 'nao', grava: 'nao', faz_checkin: 'nao' }, marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '' };
+  const E = { etapa: 'inicio', tipo: null, contato: null, sessao: null, filhos: [], opcoes: { modo: 'nao', grava: 'nao', faz_checkin: 'nao', fila: 'nao' }, marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '' };
   const raiz = document.getElementById('app');
 
-  const ETAPAS = ['identificacao', 'marcacoes', 'conferir', 'confirmar', 'pronto'];
-  const NOMES = { identificacao: 'Identificação', quem: 'Quem vai ser atendido', marcacoes: 'Marcações de hoje', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
+  // Fila ligada no servidor = duas portas (tipo 'marcacao' ou 'sem'). Desligada = o check-in de sempre.
+  // A decisão é TOMADA ao sair da tela inicial e não muda no meio do fluxo (a resposta do servidor pode chegar depois do primeiro toque).
+  const filaOn = () => (E.etapa === 'inicio' ? E.opcoes.fila === 'sim' : E.usaFila === true);
+  const etapas = () => !filaOn() ? ['identificacao', 'marcacoes', 'conferir', 'confirmar', 'pronto']
+    : E.tipo === 'sem' ? ['dados', 'contato', 'confirmar', 'pronto'] : ['identificacao', 'marcacoes', 'contato', 'conferir', 'confirmar', 'pronto'];
+  const NOMES = { identificacao: 'Identificação', dados: 'Seus dados', quem: 'Quem vai ser atendido', marcacoes: 'Marcações de hoje', contato: 'Contato', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
+  const ASSUNTOS = [['exame', 'Fazer um exame ou consulta (sem marcação)'], ['marcar', 'Marcar um exame ou consulta'], ['resultado', 'Buscar resultado ou laudo'], ['outro', 'Outro assunto']];
+  const assuntoTxt = (cod) => (ASSUNTOS.find((a) => a[0] === cod) || [0, ''])[1];
+  const NOME_FILA = { com_marcacao: 'Fila de quem tem marcação', sem_marcacao: 'Fila de quem não tem marcação' };
+  const valorForm = (id, padrao) => (E.form && id in E.form ? E.form[id] : padrao);
 
-  function ir(etapa) { E.etapa = etapa; E.erro = ''; desenhar(); }
+  function ir(etapa) { if (E.etapa === 'inicio' && etapa !== 'inicio') E.usaFila = E.opcoes.fila === 'sim'; E.etapa = etapa; E.erro = ''; desenhar(); }
 
   // Campos obrigatórios ainda vazios: [{G, C}]
   function faltando() {
@@ -106,6 +116,7 @@
 
   function alteracoes() {
     const a = {};
+    if (!E.original) return a;   // porta "vim sem marcação": não há cadastro lido do Klingo
     for (const G of GRUPOS) for (const C of G.campos) {
       if (C.so_leitura) continue;
       const antes = E.original[G.id][C.id] || '', depois = E.atual[G.id][C.id] || '';
@@ -116,6 +127,7 @@
 
   // ---------- desenho ----------
   function progresso() {
+    const ETAPAS = etapas();
     const etapa = E.etapa === 'corrigir' ? 'conferir' : E.etapa === 'quem' ? 'identificacao' : E.etapa;
     const i = ETAPAS.indexOf(etapa);
     if (i < 0) return null;
@@ -163,7 +175,8 @@
   function desenhar() {
     if (E.fim3d) { E.fim3d(); E.fim3d = null; }
     const corpo = h('main', { class: 'ck-corpo', id: 'corpo' });
-    const telas = { inicio: telaInicio, identificacao: telaIdentificacao, quem: telaQuem, marcacoes: telaMarcacoes, conferir: telaConferir, corrigir: telaCorrigir, confirmar: telaConfirmar, pronto: telaPronto };
+    const telas = { inicio: telaInicio, identificacao: telaIdentificacao, dados: telaDados, quem: telaQuem, marcacoes: telaMarcacoes, contato: telaContato, conferir: telaConferir, corrigir: telaCorrigir,
+      confirmar: E.tipo === 'sem' && filaOn() ? telaConfirmarSem : telaConfirmar, pronto: E.tipo === 'sem' && filaOn() ? telaProntoSem : telaPronto };
     const { conteudo, botoes } = telas[E.etapa]();
     corpo.append(...conteudo.filter(Boolean));
     raiz.replaceChildren(...[progresso(), corpo, botoes].filter(Boolean));
@@ -174,6 +187,7 @@
   }
 
   function telaInicio() {
+    if (filaOn()) return telaInicioFila();
     return {
       conteudo: [h('div', { class: 'ck-hero' },
         h('img', { src: 'img/logo-csi.svg', alt: 'CSI - Clínica de Saúde e Imagem', width: 180, height: 60 }),
@@ -191,6 +205,25 @@
     };
   }
 
+  // Duas portas: quem tem marcação (identifica no Klingo) e quem veio sem marcação (só nome, assunto e contato).
+  function telaInicioFila() {
+    const porta = (tipo, ic, titulo, texto) => h('button', { class: 'ck-op grande', type: 'button', onclick: () => { E.tipo = tipo; ir(tipo === 'marcacao' ? 'identificacao' : 'dados'); } },
+      h('span', { class: 'ic', 'aria-hidden': 'true' }, ic), h('span', { class: 'tx' }, h('b', {}, titulo), h('small', {}, texto)));
+    return {
+      conteudo: [h('div', { class: 'ck-hero' },
+        h('img', { src: 'img/logo-csi.svg', alt: 'CSI - Clínica de Saúde e Imagem', width: 180, height: 60 }),
+        h('h1', {}, 'Faça seu check-in'),
+        h('p', { class: 'sub' }, 'Avise que você chegou, entre na fila e deixe seu contato. Leva menos de 2 minutos.')),
+        h('div', { class: 'ck-lista', role: 'group', 'aria-label': 'Como você veio' },
+          porta('marcacao', '🎫', 'Tenho marcação para hoje', 'Informo meu CPF e minha data de nascimento. Entro na fila de quem tem marcação.'),
+          porta('sem', '🙋', 'Vim sem marcação', 'Informo meu nome e o que preciso. Entro na fila de quem não tem marcação.')),
+        h('div', { class: 'ck-hero' }, h('div', { class: 'ck-marca' }, h('img', { src: 'img/marca/logo-desenvoar.jpg', alt: 'Desenvoar - Núcleo Pediátrico', width: 640, height: 433 }),
+          h('p', {}, 'Pediatria: atendimento do ', h('b', {}, 'Núcleo Pediátrico Desenvoar'), ', dentro da CSI.'))),
+        h('p', { class: 'ck-info' }, 'Seus dados são usados só para o seu atendimento na CSI e não ficam guardados neste aparelho.')],
+      botoes: null,
+    };
+  }
+
   function campoTexto(o) {
     const id = 'f-' + o.id;
     const inp = h('input', { id, name: o.id, type: o.type || 'text', inputmode: o.inputmode, autocomplete: o.autocomplete || 'off', placeholder: o.placeholder, value: o.valor || '', maxlength: o.max, readonly: o.readonly, 'aria-describedby': o.ajuda ? id + '-a' : null, 'aria-invalid': o.erro ? 'true' : null });
@@ -198,10 +231,20 @@
     if (o.aoMudar) inp.addEventListener('input', () => o.aoMudar(inp.value));
     // ao digitar de novo, some o aviso de erro daquele campo
     inp.addEventListener('input', () => { const c = inp.closest('.ck-campo'); if (c && c.hasAttribute('data-erro')) { c.removeAttribute('data-erro'); inp.removeAttribute('aria-invalid'); c.querySelector('.msg')?.remove(); } });
-    return h('div', { class: 'ck-campo' + (o.largo ? ' largo' : ''), 'data-erro': o.erro ? '' : null },
+    return h('div', { class: 'ck-campo' + (o.largo ? ' largo' : ''), id: 'c-' + o.id, hidden: o.oculto, 'data-erro': o.erro ? '' : null },
       h('label', { for: id }, o.rotulo), inp,
       o.ajuda ? h('small', { id: id + '-a' }, o.ajuda) : null,
       o.erro ? h('span', { class: 'msg' }, o.erro) : null);
+  }
+
+  // Campo de escolha (lista fechada) para as telas novas.
+  function campoSelect(o) {
+    const id = 'f-' + o.id;
+    const sel = h('select', { id, name: o.id, 'aria-invalid': o.erro ? 'true' : null },
+      [['', 'Escolha'], ...o.opcoes].map(([v, t]) => h('option', { value: v, selected: v === (o.valor || '') }, t)));
+    sel.addEventListener('change', () => { const c = sel.closest('.ck-campo'); if (c && c.hasAttribute('data-erro')) { c.removeAttribute('data-erro'); sel.removeAttribute('aria-invalid'); c.querySelector('.msg')?.remove(); } if (o.aoMudar) o.aoMudar(sel.value); });
+    return h('div', { class: 'ck-campo' + (o.largo ? ' largo' : ''), id: 'c-' + o.id, 'data-erro': o.erro ? '' : null },
+      h('label', { for: id }, o.rotulo), sel, o.erro ? h('span', { class: 'msg' }, o.erro) : null);
   }
 
   function telaIdentificacao() {
@@ -291,10 +334,10 @@
         class: 'ck-op', type: 'button', role: 'checkbox', 'aria-checked': String(E.escolhidas.has(m.id)),
         onclick: () => { E.escolhidas.has(m.id) ? E.escolhidas.delete(m.id) : E.escolhidas.add(m.id); desenhar(); },
       }, h('span', { class: 'ic', 'aria-hidden': 'true' }, '🩺'), h('span', { class: 'tx' }, h('b', {}, `${m.hora} · ${m.procedimento}`), h('small', {}, `${m.profissional} · ${m.unidade}`), h('small', {}, 'Marcação nº ', h('span', { class: 'ck-num' }, String(m.id)))))))
-      : h('p', { class: 'ck-aviso' }, 'Não achamos marcação para hoje. Você pode conferir seus dados mesmo assim; depois, procure a recepção.');
+      : h('p', { class: 'ck-aviso' }, filaOn() ? 'Não achamos marcação para hoje. Você pode conferir seus dados e entrar na fila de quem não tem marcação; a recepção vai ajudar.' : 'Não achamos marcação para hoje. Você pode conferir seus dados mesmo assim; depois, procure a recepção.');
     return {
       conteudo: [cena('marcacoes', 'Desenho de um calendário com dois itens marcados'), h('h1', {}, `Olá, ${primeiroNome()}!`), h('p', { class: 'sub' }, 'Estas são as suas marcações de hoje. Toque para tirar alguma do check-in.'), lista],
-      botoes: rodape(E.filhos.length ? h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('quem') }, 'Trocar paciente') : h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Não sou eu'), h('button', { class: 'ck-bt', type: 'button', onclick: () => ir('conferir') }, 'Continuar')),
+      botoes: rodape(E.filhos.length ? h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('quem') }, 'Trocar paciente') : h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Não sou eu'), h('button', { class: 'ck-bt', type: 'button', onclick: () => { if (filaOn()) iniciarContato(); ir(filaOn() ? 'contato' : 'conferir'); } }, 'Continuar')),
     };
   }
   const primeiroNome = () => { const n = (E.original?.pessoais?.nome || '').split(' ')[0] || ''; return n.charAt(0) + n.slice(1).toLowerCase(); };
@@ -318,14 +361,86 @@
     return {
       conteudo: [cena('conferir', 'Desenho de uma pilha de cartões de cadastro com um visto'), h('h1', {}, 'Confira seus dados'),
         h('p', { class: 'sub' }, 'É assim que seu cadastro está na clínica. Se algo estiver errado ou faltando, toque em Corrigir.'),
-        ...GRUPOS.map((G) => h('section', { class: 'ck-card', 'aria-labelledby': 'g-' + G.id },
+        ...GRUPOS.filter((G) => !(filaOn() && G.id === 'contato')).map((G) => h('section', { class: 'ck-card', 'aria-labelledby': 'g-' + G.id },
           h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, G.ic), h('h2', { id: 'g-' + G.id }, G.titulo),
             h('button', { class: 'ck-link', type: 'button', 'aria-label': 'Corrigir ' + G.titulo, onclick: () => { E.grupo = G.id; ir('corrigir'); } }, 'Corrigir')),
           tabelaGrupo(G, true))),
         f.length ? h('p', { class: 'ck-aviso', role: 'alert' }, `Para continuar, falta preencher: ${nomes}. Toque em Corrigir no quadro correspondente.` + (soRecepcao ? ' O que você não puder alterar aqui, peça na recepção.' : '')) : null,
         n ? h('p', { class: 'ck-info' }, `${n} ${n === 1 ? 'alteração' : 'alterações'} para enviar.`) : null],
-      botoes: rodape(h('button', { class: 'ck-bt', type: 'button', disabled: f.length > 0, onclick: () => { if (!faltando().length) ir('confirmar'); } }, n ? 'Revisar e confirmar' : 'Está tudo certo')),
+      botoes: rodape(filaOn() ? h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('contato') }, 'Voltar') : null,
+        h('button', { class: 'ck-bt', type: 'button', disabled: f.length > 0, onclick: () => { if (!faltando().length) ir('confirmar'); } }, n ? 'Revisar e confirmar' : 'Está tudo certo')),
     };
+  }
+
+  // ---------- contato: celular, WhatsApp, telefone e e-mail (as duas portas passam por aqui) ----------
+  function iniciarContato() {
+    if (E.contato) return;
+    const c = (E.atual && E.atual.contato) || {};
+    E.contato = { celular: c.celular || '', telefone: c.telefone || '', email: c.email || '', zap: '', outroZap: '' };
+  }
+  // Número do WhatsApp que vai ao servidor ('' = não usa WhatsApp).
+  const whatsappFinal = () => (E.contato.zap === 'sim' ? E.contato.celular : E.contato.zap === 'outro' ? E.contato.outroZap : '');
+  const contatoParaApi = () => (filaOn() && E.contato ? { celular: E.contato.celular, telefone: E.contato.telefone, email: E.contato.email, whatsapp: whatsappFinal() } : undefined);
+
+  function telaContato() {
+    iniciarContato();
+    const c = E.contato, er = E.errosForm || {}, emailObrigatorio = E.tipo !== 'sem';   // quem tem cadastro segue a regra "tudo preenchido"; quem veio sem marcação deixa só se tiver
+    const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarContato(form); } },
+      h('div', { class: 'ck-grade' },
+        campoTexto({ id: 'celular', rotulo: 'Celular', largo: true, inputmode: 'tel', mascara: 'fone', autocomplete: 'tel', placeholder: '(71) 99999-9999', valor: valorForm('celular', mostrar.fone(c.celular)), erro: er.celular }),
+        campoSelect({ id: 'zap', rotulo: 'Esse celular tem WhatsApp?', largo: true, valor: valorForm('zap', c.zap), erro: er.zap,
+          opcoes: [['sim', 'Sim, é WhatsApp'], ['outro', 'Tenho WhatsApp em outro número'], ['nao', 'Não uso WhatsApp']],
+          aoMudar: (v) => { const o = raiz.querySelector('#c-outroZap'); if (o) o.hidden = v !== 'outro'; } }),
+        campoTexto({ id: 'outroZap', rotulo: 'Número do WhatsApp', largo: true, oculto: valorForm('zap', c.zap) !== 'outro', inputmode: 'tel', mascara: 'fone', placeholder: '(71) 99999-9999', valor: valorForm('outroZap', mostrar.fone(c.outroZap)), erro: er.outroZap }),
+        campoTexto({ id: 'telefone', rotulo: 'Telefone fixo (se tiver)', largo: true, inputmode: 'tel', mascara: 'fone', valor: valorForm('telefone', mostrar.fone(c.telefone)), erro: er.telefone }),
+        campoTexto({ id: 'email', rotulo: emailObrigatorio ? 'E-mail' : 'E-mail (se tiver)', largo: true, type: 'email', inputmode: 'email', autocomplete: 'email', placeholder: 'nome@exemplo.com', valor: valorForm('email', c.email), erro: er.email })));
+    return {
+      conteudo: [h('h1', {}, 'Como podemos falar com você?'),
+        h('p', { class: 'sub' }, 'Usamos só para avisar sobre o seu atendimento, resultados e remarcações.'), form],
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => { E.form = null; E.errosForm = null; ir(E.tipo === 'sem' ? 'dados' : 'marcacoes'); } }, 'Voltar'),
+        h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarContato(form) }, 'Continuar')),
+    };
+  }
+
+  function salvarContato(form) {
+    const v = (id) => String(form.elements[id]?.value || '').trim();
+    const lido = { celular: v('celular'), zap: v('zap'), outroZap: v('outroZap'), telefone: v('telefone'), email: v('email') };
+    const erros = {}, emailObrigatorio = E.tipo !== 'sem';
+    const cel = { id: 'celular', tipo: 'fone', obrigatorio: true };
+    const e1 = validar(cel, lido.celular); if (e1) erros.celular = e1;
+    if (!lido.zap) erros.zap = 'Escolha uma opção.';
+    if (lido.zap === 'outro') { const e = validar(cel, lido.outroZap); if (e) erros.outroZap = e; }
+    const e3 = validar({ id: 'telefone', tipo: 'fone' }, lido.telefone); if (e3) erros.telefone = e3;
+    const e4 = validar({ id: 'email', tipo: 'email', obrigatorio: emailObrigatorio }, lido.email); if (e4) erros.email = e4;
+    if (Object.keys(erros).length) { E.form = lido; E.errosForm = erros; desenhar(); const p = raiz.querySelector('[aria-invalid="true"]'); if (p) p.focus(); return; }
+    E.contato = { celular: dig(lido.celular), telefone: dig(lido.telefone), email: lido.email.toLowerCase(), zap: lido.zap, outroZap: lido.zap === 'outro' ? dig(lido.outroZap) : '' };
+    if (E.atual) Object.assign(E.atual.contato, { celular: E.contato.celular, telefone: E.contato.telefone, email: E.contato.email });   // vira correção do cadastro no Klingo (se mudou)
+    E.form = null; E.errosForm = null;
+    ir(E.tipo === 'sem' ? 'confirmar' : 'conferir');
+  }
+
+  // ---------- porta "vim sem marcação": nome e o que precisa (nada é lido do Klingo) ----------
+  function telaDados() {
+    const er = E.errosForm || {}, d = E.dados || {};
+    const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarDados(form); } },
+      h('div', { class: 'ck-grade' },
+        campoTexto({ id: 'nome', rotulo: 'Nome completo', largo: true, autocomplete: 'name', max: 120, valor: valorForm('nome', d.nome || ''), erro: er.nome }),
+        campoSelect({ id: 'motivo', rotulo: 'O que você precisa?', largo: true, opcoes: ASSUNTOS, valor: valorForm('motivo', d.motivo || ''), erro: er.motivo })));
+    return {
+      conteudo: [h('h1', {}, 'Vim sem marcação'),
+        h('p', { class: 'sub' }, 'Conte quem é você e o que precisa. Você entra na fila e a recepção chama por ordem de chegada.'), form],
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Voltar'), h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarDados(form) }, 'Continuar')),
+    };
+  }
+
+  function salvarDados(form) {
+    const v = (id) => String(form.elements[id]?.value || '').trim();
+    const lido = { nome: v('nome'), motivo: v('motivo') }, erros = {};
+    if (lido.nome.split(/\s+/).filter((x) => x.length > 1).length < 2) erros.nome = 'Digite nome e sobrenome.';
+    if (!lido.motivo) erros.motivo = 'Escolha uma opção.';
+    if (Object.keys(erros).length) { E.form = lido; E.errosForm = erros; desenhar(); const p = raiz.querySelector('[aria-invalid="true"]'); if (p) p.focus(); return; }
+    E.dados = { nome: lido.nome.replace(/\s+/g, ' ').toUpperCase(), motivo: lido.motivo };
+    E.form = null; E.errosForm = null; iniciarContato(); ir('contato');
   }
 
   function validar(C, v) {
@@ -380,6 +495,29 @@
     E.form = null; E.errosForm = null; ir('conferir');
   }
 
+  const cartao = (ic, titulo, ...filhos) => h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, ic), h('h2', {}, titulo)), ...filhos);
+  function tabelaContato() {
+    const c = E.contato, zap = c.zap === 'sim' ? mostrar.fone(c.celular) : c.zap === 'outro' ? mostrar.fone(c.outroZap) : 'não usa WhatsApp';
+    const lin = (rot, val) => h('tr', {}, h('td', {}, rot), h('td', {}, val ? h('b', {}, val) : h('span', { class: 'vazio' }, 'não informado')));
+    return h('table', { class: 'ck-dados' }, h('tbody', {}, lin('Celular', mostrar.fone(c.celular)), lin('WhatsApp', zap), lin('Telefone fixo', mostrar.fone(c.telefone)), lin('E-mail', c.email)));
+  }
+
+  // Porta "vim sem marcação": resumo e envio.
+  function telaConfirmarSem() {
+    const d = E.dados;
+    const aceite = h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', checked: E.aceite, onchange: (ev) => { E.aceite = ev.target.checked; desenhar(); } }),
+      h('span', {}, 'Confirmo que os dados estão corretos e que a clínica pode falar comigo por esses contatos.'));
+    return {
+      conteudo: [h('h1', {}, 'Confirmar'), h('p', { class: 'sub' }, 'Confira o resumo antes de entrar na fila.'),
+        cartao('🙋', 'Você', h('table', { class: 'ck-dados' }, h('tbody', {}, h('tr', {}, h('td', {}, 'Nome'), h('td', {}, h('b', {}, d.nome))), h('tr', {}, h('td', {}, 'Precisa de'), h('td', {}, h('b', {}, assuntoTxt(d.motivo))))))),
+        cartao('📱', 'Como falamos com você', tabelaContato()),
+        cartao('🚶', 'Fila', h('p', { class: 'ck-info' }, 'Você vai entrar na fila de quem não tem marcação. A recepção chama por ordem de chegada.')),
+        aceite, erroEl()],
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('contato') }, 'Voltar'),
+        h('button', { class: 'ck-bt verde', type: 'button', disabled: !E.aceite || E.ocupado, onclick: confirmar }, E.ocupado ? 'Enviando…' : 'Entrar na fila')),
+    };
+  }
+
   function telaConfirmar() {
     if (faltando().length) { E.etapa = 'conferir'; return telaConferir(); }
     const a = alteracoes(), chaves = Object.keys(a);
@@ -394,8 +532,10 @@
       E.escolhidas.size ? h('p', { class: 'ck-info' }, `${E.escolhidas.size} ${E.escolhidas.size === 1 ? 'marcação' : 'marcações'} de hoje.`) : h('p', { class: 'ck-info' }, 'Nenhuma marcação escolhida.'));
     const aceite = h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', checked: E.aceite, onchange: (ev) => { E.aceite = ev.target.checked; desenhar(); } }),
       h('span', {}, 'Confirmo que sou o paciente (ou o responsável por ele) e que os dados estão corretos.'));
+    const fila = filaOn() ? [cartao('📱', 'Como falamos com você', tabelaContato()),
+      cartao('🚶', 'Fila', h('p', { class: 'ck-info' }, E.escolhidas.size ? 'Você vai entrar na fila de quem tem marcação.' : 'Você não escolheu marcação: vai entrar na fila de quem não tem marcação.'))] : [];
     return {
-      conteudo: [cena('confirmar', 'Desenho de um cartão antigo e um cartão novo, com uma seta entre eles'), h('h1', {}, 'Confirmar'), h('p', { class: 'sub' }, 'Confira o resumo antes de enviar.'), resumo, marc, aceite, erroEl()],
+      conteudo: [cena('confirmar', 'Desenho de um cartão antigo e um cartão novo, com uma seta entre eles'), h('h1', {}, 'Confirmar'), h('p', { class: 'sub' }, 'Confira o resumo antes de enviar.'), resumo, marc, ...fila, aceite, erroEl()],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('conferir') }, 'Voltar'),
         h('button', { class: 'ck-bt verde', type: 'button', disabled: !E.aceite || E.ocupado, onclick: confirmar }, E.ocupado ? 'Enviando…' : 'Confirmar check-in')),
     };
@@ -405,11 +545,43 @@
     if (E.ocupado || !E.aceite) return;
     E.ocupado = true; desenhar();
     try {
-      E.resultado = await API.confirmar(E.sessao, { alteracoes: alteracoes(), marcacoes: [...E.escolhidas], manter: E.filhos.length > 0 });
+      if (E.tipo === 'sem' && filaOn()) {
+        const r = await API.entrarSemMarcacao({ nome: E.dados.nome, motivo: E.dados.motivo, contato: contatoParaApi() });
+        if (!r.ok) {
+          E.ocupado = false;
+          E.erro = { desligado: 'A fila pelo celular ainda não está disponível. Procure a recepção.', bloqueado: 'Muitos check-ins agora. Procure a recepção.' }[r.motivo] || 'Não conseguimos entrar na fila. Tente de novo ou procure a recepção.';
+          return desenhar();
+        }
+        E.resultado = { gravados: [], pendentes: [], checkin: [], fila: r.fila };
+      } else {
+        E.resultado = await API.confirmar(E.sessao, { alteracoes: alteracoes(), marcacoes: [...E.escolhidas], manter: E.filhos.length > 0, contato: contatoParaApi() });
+      }
       E.ocupado = false; ir('pronto');
     } catch (e) {
       E.ocupado = false; E.erro = 'Não conseguimos enviar. Tente de novo ou procure a recepção.'; desenhar();
     }
+  }
+
+  // A senha é a mesma do "Minha vez": um número por dia. O que muda é a FILA em que ela está.
+  function cartaoSenha(f) {
+    return h('section', { class: 'ck-senha', 'aria-label': 'Sua senha' },
+      h('div', { class: 'rot' }, 'Sua senha'), h('div', { class: 'num' }, String(f.senha)),
+      h('div', { class: 'fila' }, NOME_FILA[f.tipo]),
+      h('p', {}, f.aFrente === 0 ? 'Você é o próximo desta fila.' : `Há ${f.aFrente} ${f.aFrente === 1 ? 'pessoa' : 'pessoas'} na sua frente nesta fila.`),
+      h('small', {}, 'A posição pode mudar enquanto você espera.'));
+  }
+
+  function telaProntoSem() {
+    const f = E.resultado && E.resultado.fila;
+    return {
+      conteudo: [cena('pronto', 'Desenho de um selo verde de confirmação com confete'),
+        h('div', { class: 'ck-status ' + (f ? 'ok' : 'pre'), role: 'status' },
+          f && window.CSI_CENAS ? null : h('div', { class: 'grande', 'aria-hidden': 'true' }, f ? '✅' : '⚠️'),
+          h('h1', {}, f ? 'Você está na fila' : 'Procure a recepção'),
+          h('p', {}, f ? 'Aguarde: você será chamado pelo nome ou pela senha.' : 'Não conseguimos colocar você na fila. Diga na recepção que você chegou.')),
+        f ? cartaoSenha(f) : null],
+      botoes: rodape(h('button', { class: 'ck-bt', type: 'button', onclick: recomecar }, 'Concluir')),
+    };
   }
 
   function telaPronto() {
@@ -417,11 +589,13 @@
     const okCheckin = r.checkin.filter((c) => c.ok).map((c) => c.id);
     const falhou = r.checkin.filter((c) => !c.ok).map((c) => c.id);
     // "Pronto" só quando a chegada foi REGISTRADA e nada ficou para a recepção.
-    const tudoOk = okCheckin.length > 0 && !r.pendentes.length && !falhou.length;
+    const f = filaOn() ? r.fila || null : null, semFila = filaOn() && !f;   // com a fila ligada, "pronto" também exige ter entrado na fila
+    const tudoOk = okCheckin.length > 0 && !r.pendentes.length && !falhou.length && !semFila;
     const nomeCampo = (k) => campoDe(k).C?.rotulo || k;
-    const titulo = okCheckin.length ? 'Chegada registrada' : r.gravados.length ? 'Dados atualizados' : 'Dados conferidos';
-    const msg = tudoOk ? 'Aguarde: você será chamado pelo nome.'
+    const titulo = okCheckin.length ? 'Chegada registrada' : f ? 'Você está na fila' : r.gravados.length ? 'Dados atualizados' : 'Dados conferidos';
+    const msg = tudoOk ? (f ? 'Aguarde: você será chamado pelo nome ou pela senha.' : 'Aguarde: você será chamado pelo nome.')
       : okCheckin.length ? 'Quase tudo certo. Passe na recepção para terminar.'
+      : f ? 'A recepção termina o registro da sua chegada. Aguarde ser chamado.'
       : 'Falta um passo: procure a recepção e diga que você chegou.';
     return {
       conteudo: [
@@ -430,10 +604,12 @@
           tudoOk && window.CSI_CENAS ? null : h('div', { class: 'grande', 'aria-hidden': 'true' }, tudoOk ? '✅' : '⚠️'),
           h('h1', {}, titulo),
           h('p', {}, msg)),
+        f ? cartaoSenha(f) : null,
         okCheckin.length ? h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('h2', {}, 'Suas marcações')),
           ...E.marcacoes.filter((m) => okCheckin.includes(m.id)).map((m) => h('p', { class: 'ck-info' }, h('span', { class: 'ck-num' }, String(m.id)), ` · ${m.hora} · ${m.procedimento} `, h('span', { class: 'ck-badge ok' }, 'chegada registrada')))) : null,
         r.gravados.length ? h('p', { class: 'ck-info' }, '✓ Atualizado no cadastro: ' + r.gravados.map(nomeCampo).join(', ') + '.') : null,
         r.pendentes.length ? h('p', { class: 'ck-aviso' }, 'A recepção vai conferir com você: ' + r.pendentes.map(nomeCampo).join(', ') + '.') : null,
+        semFila ? h('p', { class: 'ck-aviso' }, 'Não conseguimos colocar você na fila. Diga na recepção que você chegou.') : null,
         falhou.length ? h('p', { class: 'ck-aviso' }, (r.checkin_desligado ? 'Diga na recepção o número da marcação: ' : 'Não conseguimos registrar a chegada. Diga na recepção o número da marcação: ') + falhou.join(', ') + '.') : null],
       botoes: rodape(
         E.filhos.length ? h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('quem') }, 'Atender outro filho') : null,
@@ -442,12 +618,12 @@
   }
 
   function recomecar() {
-    Object.assign(E, { etapa: 'inicio', sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null });
+    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, dados: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null });
     desenhar();
   }
 
   if (!API) { raiz.textContent = 'Integração não carregada.'; return; }
   document.documentElement.dataset.versao = VERSAO;
-  if (API.estado) API.estado().then((o) => { E.opcoes = Object.assign(E.opcoes, o || {}); }).catch(() => {});
+  if (API.estado) API.estado().then((o) => { E.opcoes = Object.assign(E.opcoes, o || {}); if (E.etapa === 'inicio') desenhar(); }).catch(() => {});   // a tela inicial muda se a fila estiver ligada
   desenhar();
 })();

@@ -101,7 +101,20 @@
 .ck-marca { display: flex; align-items: center; gap: 12px; background: #f8f4ee; border: 1.5px solid var(--csi-border); border-radius: 16px; padding: 10px 14px 10px 10px; margin: 0 0 14px; text-align: left; }
 .ck-marca img { width: 38%; max-width: 150px; height: auto; flex: none; border-radius: 10px; }
 .ck-marca p { margin: 0; font-size: 15px; line-height: 1.4; color: var(--csi-text-main); }
-@media (max-height: 640px) { 
 /* Cena 3D da chegada: o desenho SVG fica por baixo e some quando o canvas entra */
 .ck-cena.verde { max-width: 380px; margin-left: auto; margin-right: auto; }
 .ck-cena.com3d > svg { visibility: hidden; }
+
+/* Duas portas da tela inicial (fila ligada) */
+.ck-op.grande { min-height: 84px; padding: 16px; border-color: var(--csi-primary); }
+.ck-op.grande .ic { font-size: 34px; }
+.ck-op.grande .tx b { font-size: 18px; }
+.ck-op.grande:hover { background: var(--csi-primary-soft); }
+
+/* Senha da fila */
+.ck-senha { background: #fff; border: 2px solid var(--csi-primary-strong); border-radius: 16px; padding: 16px; text-align: center; margin-bottom: 14px; box-shadow: var(--shadow-md); }
+.ck-senha .rot { font-size: 14px; color: var(--csi-text-secondary); font-weight: 650; }
+.ck-senha .num { font-size: 56px; line-height: 1.1; font-weight: 800; color: var(--csi-sidebar-bg); font-variant-numeric: tabular-nums; }
+.ck-senha .fila { display: inline-block; margin: 6px 0 4px; font-weight: 700; font-size: 15px; padding: 4px 12px; border-radius: 12px; background: var(--csi-primary-soft); color: var(--csi-primary-strong); }
+.ck-senha p { margin: 6px 0 2px; font-size: 16.5px; }
+.ck-senha small { color: var(--csi-text-secondary); font-size: 13px; }

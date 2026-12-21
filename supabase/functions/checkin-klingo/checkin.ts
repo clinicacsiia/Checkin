@@ -6,7 +6,9 @@
 //   confirmar: grava no Klingo SÓ o que mudou, SÓ campos liberados em checkin_campos_gravaveis e SÓ com checkin_grava_klingo = direto; lê de novo (GET /paciente) e
 //     o que o Klingo não devolveu igual vira pendência da recepção. Check-in (POST /checkin) só com checkin_faz_checkin = sim, só no dia, só de voucher achado em GET /vouchers.
 //     Cada escrita passa por checkin_operacao (chave única: clique duplo = uma escrita; resultado incerto nunca é refeito).
+//   fila_entrar: quem chegou SEM marcação (nada do Klingo é lido): nome, assunto (lista fechada) e contato → checkin_fila_entrar → senha + posição. confirmar: com `contato`, entra na fila certa (com/sem marcação).
 //   -> saída (JSON enxuto; o id P…, o token do Klingo e o cadastro nunca vão para log nem para o banco; no banco só NOMES de campos e números de marcação)
+// Versão 3.0 — 21/12/2026 / Mudança: duas filas (checkin_fila): porta "sem marcação" (acao fila_entrar) e entrada na fila de quem fez o check-in (confirmar devolve `fila`). Parte 3 do banco.
 // Versão 2.0 — 04/12/2026 / Mudança: filhos do responsável, gravação no Klingo com leitura de volta, check-in pela API e pendências da recepção (Fases 3 e 4).
 // Versão 1.0 — 04/12/2026 / Mudança: primeira versão (Fase 2, só leitura).
 import { dataIso, KlingoApi, KlingoErro, nomeConfere, resumoPaciente, resumoVoucher } from "./klingo-api.ts";
@@ -69,6 +71,28 @@ export const REGRAS: Record<string, Regra> = {
   "convenio.validade": { caminho: ["convenio", "validade"], normalizar: (v) => dataIso(v) },
 };
 const nomeEvento = (chave: string) => chave.replace(".", "_");
+
+// ---------------------------------------------------------------- filas (parte 3 do banco)
+export const ASSUNTOS = new Set(["exame", "marcar", "resultado", "outro"]);
+export type Contato = { celular: string; telefone: string; email: string; whatsapp: string };
+/** Contato vindo da tela, conferido e só com dígitos. null = inválido (a fila não recebe lixo). WhatsApp vazio = não usa. */
+export function lerContato(v: unknown): Contato | null {
+  const o = obj(v), celular = dig(o.celular), telefone = dig(o.telefone), whatsapp = dig(o.whatsapp), email = txt(o.email).toLowerCase();
+  if (celular.length !== 11 || celular[2] !== "9") return null;
+  if (telefone && telefone.length !== 10 && telefone.length !== 11) return null;
+  if (whatsapp && whatsapp.length !== 10 && whatsapp.length !== 11) return null;
+  if (email && !emailOk(email)) return null;
+  return { celular, telefone, email, whatsapp };
+}
+const nomeFila = (v: unknown) => { const n = limpo(txt(v), 121); return n.length <= 120 && n.split(" ").filter((x) => x.length > 1).length >= 2 ? n.toUpperCase() : null; };
+export type Fila = { tipo: "com_marcacao" | "sem_marcacao"; senha: number; posicao: number; a_frente: number };
+/** Entra na fila (banco confere de novo tudo). null = não entrou; `motivo` diz por quê. */
+async function entrarNaFila(d: Deps, tipo: Fila["tipo"], nome: string, ct: Contato, assunto: string, hora: string): Promise<{ fila?: Fila; motivo?: string }> {
+  const { data, error } = await d.rpc("checkin_fila_entrar", { p_tipo: tipo, p_nome: nome, p_telefone: ct.celular, p_email: ct.email, p_whatsapp: ct.whatsapp, p_motivo: assunto, p_hora: hora });
+  const r = obj(data);
+  if (error || r.ok !== true) return { motivo: txt(r.motivo) || "erro" };
+  return { fila: { tipo: r.tipo === "com_marcacao" ? "com_marcacao" : "sem_marcacao", senha: Number(r.senha), posicao: Number(r.posicao), a_frente: Number(r.a_frente) } };
+}
 
 export type Plano = { grava: Array<{ chave: string; valor: string; regra: Regra }>; pendentes: string[] };
 /**
@@ -195,9 +219,9 @@ async function confirmar(c: Record<string, unknown>, d: Deps): Promise<Resp> {
   const ids = [...new Set((Array.isArray(c.marcacoes) ? c.marcacoes : []).map(txt).filter((x) => /^\d{1,12}$/.test(x)))].slice(0, 10);
   const desligado = op.faz_checkin !== "sim";
   const checkin: Array<{ id: string; ok: boolean }> = [];
+  let lista: ReturnType<typeof mapearMarcacoes> | null = null;
   if (ids.length && desligado) for (const id of ids) checkin.push({ id, ok: false });
   else if (ids.length) {
-    let lista: ReturnType<typeof mapearMarcacoes> | null = null;
     try { lista = mapearMarcacoes(await d.api.vouchers(s.klingo!), d.hoje()); } catch { lista = null; }
     for (const id of ids) {
       const v = lista?.find((x) => x.id === id);
@@ -217,11 +241,24 @@ async function confirmar(c: Record<string, unknown>, d: Deps): Promise<Resp> {
     }
   }
 
+  // ---- 2b) fila (só com checkin_fila = sim e com o contato da tela). Quem tem marcação de HOJE (conferida no Klingo) entra na fila com marcação; senão, na sem marcação.
+  //      Falha aqui NUNCA derruba o resto: a tela avisa "procure a recepção" e o paciente já tem o cadastro e o check-in feitos.
+  let fila: Fila | null = null;
+  const contato = lerContato(c.contato);
+  if (op.fila === "sim" && contato) {
+    try {
+      if (ids.length && !lista) lista = mapearMarcacoes(await d.api.vouchers(s.klingo!), d.hoje());
+      const minhas = (lista ?? []).filter((v) => ids.includes(v.id));
+      const nome = nomeFila(mapearCadastro(await d.api.paciente(s.klingo!)).pessoais.nome);
+      if (nome) fila = (await entrarNaFila(d, minhas.length ? "com_marcacao" : "sem_marcacao", nome, contato, minhas.length ? "" : "outro", minhas.map((v) => v.hora).filter(Boolean).sort()[0] ?? "")).fila ?? null;
+    } catch { fila = null; }
+  }
+
   // ---- 3) o que a recepção precisa terminar (só nomes e números) e fim da sessão
   await d.rpc("checkin_evento_gravar", { p_token: token, p_tipo: "correcao", p_campos: Object.keys(alteracoes).map(nomeEvento).filter((k) => /^[a-z][a-z_]{0,39}$/.test(k)) });
   await d.rpc("checkin_pendencia_registrar", { p_token: token, p_campos: pendentes.map(nomeEvento), p_marcacoes: checkin.filter((x) => !x.ok).map((x) => x.id) });
   if (c.manter !== true) await d.rpc("checkin_sessao_encerrar", { p_token: token });   // manter: o responsável ainda vai atender outro filho (a sessão vence em 15 min de qualquer jeito)
-  return ok({ gravados, pendentes, checkin, checkin_desligado: desligado && ids.length > 0 });
+  return ok({ gravados, pendentes, checkin, checkin_desligado: desligado && ids.length > 0, ...(op.fila === "sim" ? { fila } : {}) });   // `fila` só aparece com a chave ligada: a resposta antiga não muda
 }
 
 export async function tratar(c: Record<string, unknown>, d: Deps): Promise<Resp> {
@@ -254,7 +291,14 @@ export async function tratar(c: Record<string, unknown>, d: Deps): Promise<Resp>
     }
     if (acao === "estado") {   // o que está ligado (a tela mostra avisos honestos); nenhum dado de paciente
       const o = obj((await d.rpc("checkin_opcoes", {})).data);
-      return ok({ modo: ["sim", "teste"].includes(txt(o.modo)) ? txt(o.modo) : "nao", grava: txt(o.grava) === "direto" ? "direto" : "nao", faz_checkin: txt(o.faz_checkin) === "sim" ? "sim" : "nao" });
+      return ok({ modo: ["sim", "teste"].includes(txt(o.modo)) ? txt(o.modo) : "nao", grava: txt(o.grava) === "direto" ? "direto" : "nao", faz_checkin: txt(o.faz_checkin) === "sim" ? "sim" : "nao", fila: txt(o.fila) === "sim" ? "sim" : "nao" });
+    }
+    if (acao === "fila_entrar") {   // "vim sem marcação": não identifica no Klingo e não lê nada dele; só nome, assunto e contato vão para a fila
+      const nome = nomeFila(c.nome), contato = lerContato(c.contato), assunto = txt(c.motivo);
+      if (!nome || !contato || !ASSUNTOS.has(assunto)) return falha("formato", 400);
+      const r = await entrarNaFila(d, "sem_marcacao", nome, contato, assunto, "");
+      if (r.fila) return ok({ fila: r.fila });
+      return falha(r.motivo === "desligado" ? "desligado" : r.motivo === "limite" ? "bloqueado" : r.motivo === "erro" ? "erro" : "formato");
     }
     if (acao === "filhos") {
       const f = obj((await d.rpc("checkin_filhos_listar", { p_token: c.sessao })).data);
