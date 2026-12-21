@@ -1,6 +1,6 @@
 # O que depende do dono
 
-Atualizado em 03/12/2026.
+Atualizado em 21/12/2026.
 
 | # | Pendência | Por que trava | Link |
 |---|---|---|---|
@@ -10,3 +10,5 @@ Atualizado em 03/12/2026.
 | 4 | Decidir: gravar no Klingo **direto ou com aprovação** da recepção | Fase 3 | `PLANO.md` §5 |
 | 5 | Ligar o GitHub Pages deste repositório (Settings > Pages > branch `main`, pasta `/`) | Para abrir o protótipo no celular | https://github.com/clinicacsiia/Checkin/settings/pages |
 | 6 | Perguntar ao suporte do Klingo se há rota para **Cartão SUS, órgão expedidor e nome social** | Hoje esses campos ficam só com a recepção | — |
+| 7 | Decidir: **quem a recepção chama primeiro** (fila com marcação ou sem marcação) e se haverá **prioridade legal** na fila | Ordem das duas filas | `PLANO.md` §5 itens 6 e 8 |
+| 8 | Decidir: por quanto tempo guardar nome e celular de quem entra **sem marcação** e não está no Klingo (sugestão: apagar ao fim do dia) | LGPD da fila real | `PLANO.md` §5 item 7 |

@@ -86,5 +86,33 @@
 .ck-esq { height: 56px; border-radius: 14px; background: linear-gradient(90deg, #eef1f4 25%, #f8f9fa 50%, #eef1f4 75%); background-size: 200% 100%; animation: ckesq 1.1s infinite linear; margin-bottom: 10px; }
 @keyframes ckesq { to { background-position: -200% 0; } }
 
+/* Duas portas da tela inicial */
+.ck-op.grande { min-height: 84px; padding: 16px; border-color: var(--csi-primary); }
+.ck-op.grande .ic { font-size: 34px; }
+.ck-op.grande .tx b { font-size: 18px; }
+.ck-op.grande:hover { background: var(--csi-primary-soft); }
+
+/* Senha da fila */
+.ck-senha { background: #fff; border: 2px solid var(--csi-primary-strong); border-radius: 16px; padding: 16px; text-align: center; margin-bottom: 14px; box-shadow: var(--shadow-md); }
+.ck-senha .rot { font-size: 14px; color: var(--csi-text-secondary); font-weight: 650; }
+.ck-senha .num { font-size: 56px; line-height: 1.1; font-weight: 800; color: var(--csi-sidebar-bg); font-variant-numeric: tabular-nums; }
+.ck-senha .fila { display: inline-block; margin: 6px 0 4px; font-weight: 700; font-size: 15px; padding: 4px 12px; border-radius: 12px; background: var(--csi-primary-soft); color: var(--csi-primary-strong); }
+.ck-senha p { margin: 6px 0 2px; font-size: 16.5px; }
+.ck-senha small { color: var(--csi-text-secondary); font-size: 13px; }
+
+/* Tela da recepção: as duas filas lado a lado */
+.ck-corpo.larga { max-width: 980px; }
+.ck-painel { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }
+.ck-fila { background: #fff; border: 1.5px solid var(--csi-border-strong); border-radius: 14px; padding: 14px; box-shadow: var(--shadow-sm); }
+.ck-fila.largo { grid-column: 1 / -1; }
+.ck-fila h2 { font-size: 17px; margin: 0 0 8px; color: var(--csi-sidebar-bg); }
+.ck-fi { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--csi-border); }
+.ck-fi .ck-num { flex: none; min-width: 64px; font-size: 20px; }
+.ck-fi .tx { flex: 1; min-width: 0; }
+.ck-fi .tx b { display: block; font-size: 16px; }
+.ck-fi .tx small { display: block; color: var(--csi-text-secondary); font-size: 13.5px; overflow-wrap: anywhere; }
+.ck-fi .ck-bt { flex: none; min-height: 44px; font-size: 15px; padding: 0 16px; }
+@media (min-width: 760px) { .ck-painel { grid-template-columns: 1fr 1fr; } }
+
 @media (max-width: 420px) { .ck-grade { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .ck-esq { animation: none; } .ck-prog .barra i { transition: none; } }

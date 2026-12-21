@@ -1,5 +1,6 @@
 # Plano do Checkin CSI
 
+Versão 1.1 — 21/12/2026 / Mudança: duas filas (com marcação e sem marcação), senha, contato com WhatsApp e tela da recepção.
 Versão 1.0 — 03/12/2026 / Mudança: primeira versão (planejamento e protótipo visual).
 
 ## 1. Em linguagem simples
@@ -18,6 +19,21 @@ O paciente chega à clínica, lê o QR code da recepção (ou usa o tablet da re
 | 7. Pronto | "Chegada registrada" + número de cada marcação + "aguarde ser chamado" | `PUT /paciente`, leitura de volta, `POST /checkin` |
 
 Se algo falhar (Klingo fora do ar, campo não gravado, pré-cadastro sem CPF no Klingo), a tela **nunca** diz "pronto": mostra "Procure a recepção" com o número da marcação, e a recepção vê a pendência.
+
+### 2.1 Duas portas e duas filas (v1.1)
+Na tela inicial o paciente escolhe como veio:
+
+| Porta | Passos | Fila | Senha |
+|---|---|---|---|
+| **Tenho marcação para hoje** | identificação (CPF + nascimento) > marcações > **contato** > conferir cadastro > confirmar > pronto | **Com marcação** | `M-001`, `M-002`… |
+| **Vim sem marcação** | nome, nascimento, CPF (opcional) e o que precisa > **contato** > confirmar > pronto | **Sem marcação** | `S-001`, `S-002`… |
+
+- **Contato (as duas portas):** celular, "esse celular tem WhatsApp?" (sim / outro número / não usa), telefone fixo e e-mail. Celular, telefone e e-mail de quem tem cadastro vão para o Klingo como correção (regras 3 e 5 do `CLAUDE.md`). **O WhatsApp não existe na API do Klingo**: fica só com a fila, para a recepção e o webchat falarem com a pessoa.
+- **Ordem da fila:** *com marcação* = horário da marcação e, no empate, quem chegou primeiro; *sem marcação* = ordem de chegada. Quem chama de qual fila primeiro é decisão da recepção (a tela mostra as duas).
+- **Quem decide a fila é a integração**, não a tela: ao menos um check-in feito = com marcação; identificado mas sem marcação para hoje (ou nenhuma escolhida) = sem marcação.
+- **Dois toques = uma entrada:** quem já está esperando recebe a mesma senha. Quem volta depois de fazer check-in vê "você já fez o check-in" e não entra de novo.
+- **"Vim sem marcação" não lê o Klingo.** Nada do cadastro aparece; a recepção localiza ou cadastra a pessoa. O assunto é uma lista fechada (exame/consulta sem marcação, marcar, buscar resultado, outro), nunca texto livre, para não guardar dado de saúde.
+- **Tela da recepção** (`#/recepcao`, só no teste): as duas filas lado a lado, com senha, **só o primeiro nome**, horário, procedimento ou assunto, tempo de espera e botão **Chamar**. Na versão real ela vira uma aba do painel do webchat (mesma `fila_chegada`).
 
 ## 3. Arquitetura
 
@@ -53,8 +69,12 @@ Supabase (projeto do webchat, nrvuynjwcgwpjdptkiay)
 1. **Onde o paciente faz o check-in:** no próprio celular (QR code na recepção) ou num tablet/totem da recepção? Muda a tela inicial e a segurança (totem precisa "sair" sozinho após cada paciente).
 2. **Gravação no Klingo:** direto ou com aprovação da recepção? Sugestão: começar com aprovação (Fase 3) e liberar direto só os campos de contato.
 3. **Criança sem CPF:** check-in pelo CPF do responsável + nascimento da criança? (O webchat já tratou o caso em `klingo-autoatendimento.md` §10.)
-4. **Ligação com o "Minha vez"** (`webchat/minha-vez`): o check-in deste programa coloca a pessoa na fila de chegada (`fila_chegada`) e mostra a senha? Sugestão: sim, para não ter dois "Cheguei".
+4. **Ligação com o "Minha vez"** (já decidido no desenho da v1.1: a senha `M-`/`S-` é a mesma fila; falta o dono confirmar) (`webchat/minha-vez`): o check-in deste programa coloca a pessoa na fila de chegada (`fila_chegada`) e mostra a senha? Sugestão: sim, para não ter dois "Cheguei".
 5. **Endereço pelo CEP:** usar um serviço público de CEP (ex.: ViaCEP) para preencher rua, bairro e cidade? Envia só o CEP para fora.
+
+6. **Quem chamar primeiro** entre as duas filas (alternar? só a de marcação até certo horário?). Hoje a tela mostra as duas e a recepção escolhe.
+7. **Quem entra sem marcação e não está no Klingo:** guardar nome, nascimento e celular só na fila, por quanto tempo? Sugestão: apagar ao fim do dia.
+8. **Prioridade legal** (idoso, gestante, pessoa com deficiência): perguntar na tela e passar à frente na fila? Não foi feito.
 
 ## 6. Fora do escopo (por enquanto)
 Cartão SUS, órgão expedidor, nome social e tipo de logradouro (não existem na API), troca de nome e de convênio (ficam com a recepção), foto de documento e de carteirinha.
