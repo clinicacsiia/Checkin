@@ -1,6 +1,7 @@
 /*
  * FLUXOGRAMA: entrada (chamadas de js/checkin.js) -> validação (nenhuma: quem valida é a Edge Function) -> lógica (POST na Edge Function checkin-klingo; o navegador
  *   NUNCA fala com o Klingo nem guarda o token dele) -> saída (respostas {ok, ...} descritas em cada função abaixo).
+ * Versão 5.0 — 28/12/2026 / Mudança: acharFicha e completarFicha (quem já enviou não preenche de novo).
  * Versão 4.0 — 28/12/2026 / Mudança: enviarFicha ("não sou paciente") e enviarDocumentos (fotos).
  * Versão 3.0 — 21/12/2026 / Mudança: duas filas (estado().fila, entrarSemMarcacao, confirmar com contato e fila).
  * Versão 2.0 — 04/12/2026 / Mudança: filhos (filhos, escolher), estado() do servidor e confirmar() com gravação e check-in reais (o servidor decide pelas chaves checkin_*).
@@ -72,6 +73,16 @@
     /** "Não sou paciente": dados completos e fotos (base64 JPEG). -> {ok, fila: Fila | null} | {ok: false, motivo} */
     async enviarFicha({ dados, fotos }) {
       try { const j = await chamar({ acao: 'ficha', dados, fotos }); return j.ok ? { ok: true, fila: converteFila(j.fila) } : { ok: false, motivo: ['desligado', 'bloqueado', 'formato'].includes(j.motivo) ? j.motivo : 'erro' }; }
+      catch (e) { return { ok: false, motivo: 'erro' }; }
+    },
+    /** Já existe ficha aberta deste CPF + nascimento? -> {achou, senha}. Falha = {achou: false}: a pessoa segue no formulário. */
+    async acharFicha({ cpf, nascimento }) {
+      try { const j = await chamar({ acao: 'ficha_achar', cpf, nascimento }); return j.ok && j.achou ? { achou: true, senha: j.senha || null } : { achou: false }; }
+      catch (e) { return { achou: false }; }
+    },
+    /** Foto nova, celular e/ou e-mail novo na ficha já enviada. -> {ok} | {ok: false, motivo} */
+    async completarFicha({ cpf, nascimento, celular, email, fotos }) {
+      try { const j = await chamar({ acao: 'ficha_completar', cpf, nascimento, celular, email, fotos }); return j.ok ? { ok: true } : { ok: false, motivo: j.motivo || 'erro' }; }
       catch (e) { return { ok: false, motivo: 'erro' }; }
     },
     /** Fotos de quem já é paciente (antes do confirmar, com a sessão aberta). -> {ok} */

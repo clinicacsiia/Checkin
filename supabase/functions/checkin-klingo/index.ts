@@ -27,7 +27,7 @@ Deno.serve(async (req: Request) => {
   if (texto.length > 12_000_000) return json({ ok: false, motivo: "formato" }, 413, origem);
   let c: Record<string, unknown> = {};
   try { c = JSON.parse(texto); } catch { return json({ ok: false, motivo: "formato" }, 400, origem); }
-  if (texto.length > 4096 && !["ficha", "documentos", "fila_entrar"].includes(String(c?.acao))) return json({ ok: false, motivo: "formato" }, 413, origem);   // só quem manda foto pode ser grande
+  if (texto.length > 4096 && !["ficha", "ficha_completar", "documentos", "fila_entrar"].includes(String(c?.acao))) return json({ ok: false, motivo: "formato" }, 413, origem);   // só quem manda foto pode ser grande
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const rpc = (n: string, a: Record<string, unknown>) => supabase.rpc(n, a);
   const api = new KlingoApi(token, (u, i) => fetch(u, i), { antes: cotaGlobal(rpc), aoLimite: async () => { await supabase.rpc("klingo_cota_429"); } });
