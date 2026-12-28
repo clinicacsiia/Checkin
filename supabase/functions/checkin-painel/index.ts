@@ -33,7 +33,13 @@ Deno.serve(async (req: Request) => {
       const r = await relatorio(), c = colunas(r);
       const modulos: Record<string, number> = {};   // nome do módulo -> quantos têm (sem dizer quem)
       for (const l of (Array.isArray(r.result?.data) ? r.result.data : []) as Record<string, unknown>[]) for (const m of new Set(modulosDe(l[c.modulos]))) modulos[m.slice(0, 40)] = (modulos[m.slice(0, 40)] ?? 0) + 1;
-      return json({ ok: true, modulos: Object.fromEntries(Object.entries(modulos).sort((a, b) => b[1] - a[1]).slice(0, 80)), titulos: c.todas.map((x) => x.titulo), achou: { cpf: !!c.cpf, nascimento: !!c.nascimento, nome: !!c.nome, situacao: !!c.situacao }, linhas: Array.isArray(r.result?.data) ? r.result.data.length : null }, 200, origem);
+      const linhas = (Array.isArray(r.result?.data) ? r.result.data : []) as Record<string, unknown>[];
+      const moldes = (col: string) => {   // só o desenho do valor (número vira 9, letra vira A), com quantos têm cada desenho
+        const m: Record<string, number> = {};
+        for (const l of linhas) { const k = `${typeof l[col]}:${String(l[col] ?? "").replace(/\d/g, "9").replace(/\p{L}/gu, "A").slice(0, 40)}`; m[k] = (m[k] ?? 0) + 1; }
+        return Object.fromEntries(Object.entries(m).sort((x, y) => y[1] - x[1]).slice(0, 10));
+      };
+      return json({ ok: true, formatos: { cpf: moldes(c.cpf), nascimento: moldes(c.nascimento) }, modulos: Object.fromEntries(Object.entries(modulos).sort((a, b) => b[1] - a[1]).slice(0, 80)), titulos: c.todas.map((x) => x.titulo), achou: { cpf: !!c.cpf, nascimento: !!c.nascimento, nome: !!c.nome, situacao: !!c.situacao }, linhas: Array.isArray(r.result?.data) ? r.result.data.length : null }, 200, origem);
     } catch { return json({ ok: false, motivo: "relatorio" }, 502, origem); }
   }
   if (!origem || !ORIGENS.includes(origem)) return json({ ok: false, motivo: "origem" }, 403, origem);
