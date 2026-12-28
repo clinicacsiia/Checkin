@@ -1,6 +1,7 @@
 // Fichas para a recepção: "Não sou paciente" (acao ficha) e fotos de quem já é paciente (acao documentos). Sem Deno: banco e Storage entram por parâmetro.
 // FLUXOGRAMA: entrada (dados + fotos JPEG em base64) -> validação (formato, tamanho, assinatura de JPEG; limites no BANCO) -> lógica
 //   (cria a ficha, sobe as fotos no bucket privado, entra na fila; falhou o envio = descarta a ficha; apaga o que venceu) -> saída {ok, fila?}. Nada de dado de paciente em log ou erro.
+// Versão 1.2 — 28/12/2026 / Mudança: ficha_achar e ficha_completar (quem já enviou não preenche de novo). Parte 5 do banco.
 // Versão 1.1 — 28/12/2026 / Mudança: foto do documento principal (obrigatória em "não sou paciente").
 // Versão 1.0 — 28/12/2026 / Mudança: primeira versão.
 import { dataIso } from "./klingo-api.ts";
@@ -94,4 +95,42 @@ export async function fichaNaoPaciente(c: Record<string, unknown>, d: Deps, f: F
   if (op.ficha !== "sim") return falha("desligado");
   const contato: Contato = { celular: dados.celular, telefone: dados.telefone, email: dados.email, whatsapp: dados.whatsapp };
   return await gravarFicha(d, f, "nao_paciente", dados, fotos, async () => op.fila === "sim" ? (await entrarNaFila(d, "sem_marcacao", dados.nome, contato, dados.assunto, "")).fila ?? null : null);
+}
+
+/** A ficha "não sou paciente" ainda aberta deste CPF + nascimento. A conferência e o limite de tentativas são do banco. */
+async function achar(c: Record<string, unknown>, d: Deps): Promise<{ erro?: Resp; achou: boolean; id?: string; senha?: number | null }> {
+  const cpf = dig(c.cpf), nasc = dataIso(txt(c.nascimento));
+  if (cpf.length !== 11 || !nasc) return { erro: falha("formato", 400), achou: false };
+  const r = obj((await d.rpc("checkin_ficha_achar", { p_cpf: cpf, p_nasc: nasc })).data);
+  if (r.ok !== true) return { erro: falha(r.motivo === "desligado" ? "desligado" : r.motivo === "limite" ? "bloqueado" : "erro"), achou: false };
+  return { achou: r.achou === true, id: String(r.id ?? ""), senha: typeof r.senha === "number" ? r.senha : null };
+}
+
+export async function fichaAchar(c: Record<string, unknown>, d: Deps): Promise<Resp> {
+  const r = await achar(c, d);
+  return r.erro ?? ok(r.achou ? { achou: true, senha: r.senha } : { achou: false });   // o id nunca sai daqui
+}
+
+/** Foto nova e/ou celular novo na ficha que já existe. Nada do que já foi enviado é devolvido. */
+export async function fichaCompletar(c: Record<string, unknown>, d: Deps, f: Fotos): Promise<Resp> {
+  const fotos = lerFotos(c.fotos ?? {}), celular = dig(c.celular);
+  if (!fotos || (celular && celular.length !== 11) || (!celular && !fotos.length)) return falha("formato", 400);
+  const r = await achar(c, d);
+  if (r.erro) return r.erro;
+  if (!r.achou) return falha("nao_existe");
+  const marca = Date.now().toString(36), feitos: string[] = [];
+  try {
+    for (const foto of fotos) {
+      const caminho = `${r.id}/${foto.nome.replace("-", `-${marca}-`)}`;   // nome novo: não sobrescreve o que já foi
+      if (!await f.subir(caminho, foto.bytes)) throw new Error("foto");
+      feitos.push(caminho);
+    }
+    const a = obj((await d.rpc("checkin_ficha_completar", { p_id: r.id, p_celular: celular, p_arquivos: feitos })).data);
+    if (a.ok !== true) throw new Error(String(a.motivo ?? "erro"));
+    return ok();
+  } catch (e) {
+    if (feitos.length) await f.apagar(feitos).catch(() => false);
+    const m = (e as Error).message;
+    return falha(m === "limite" ? "bloqueado" : m === "nao_existe" ? "nao_existe" : "erro");
+  }
 }

@@ -33,3 +33,15 @@ select public.checkin_ficha_apagar((select array_agg(id) from public.checkin_fic
 select pg_temp.ok((select count(*) from public.checkin_ficha) = 4, 'só apaga o que venceu');
 select pg_temp.ok(not has_function_privilege('anon', 'public.checkin_painel_abrir(text, text)', 'execute') and not has_function_privilege('authenticated', 'public.checkin_ficha_listar(text)', 'execute')
   and not has_table_privilege('authenticated', 'public.checkin_ficha', 'select'), 'permissões');
+-- parte 5: ficha já enviada
+\i supabase/checkin-parte5-ficha-de-novo.sql
+\i supabase/checkin-parte5-ficha-de-novo.sql
+select public.checkin_ficha_criar('nao_paciente', '{"nome":"OUTRA PESSOA","celular":"71911111111","whatsapp":"71911111111","cpf":"39053344705","nascimento":"1970-01-01"}')->>'id' as id5 \gset
+select pg_temp.ok(public.checkin_ficha_achar('39053344705', '1970-01-02')->>'achou' = 'false', 'nascimento errado não acha');
+select pg_temp.ok(public.checkin_ficha_achar('39053344705', '1970-01-01')->>'achou' = 'true', 'acha a ficha aberta');
+select pg_temp.ok(public.checkin_ficha_completar(:'id5', '71922222222', array['x/documento-a-1.jpg'])->>'ok' = 'true', 'completa');
+select pg_temp.ok((select dados->>'whatsapp' = '71922222222' and cardinality(arquivos) = 1 from public.checkin_ficha where id = :'id5'), 'celular, WhatsApp e foto');
+select pg_temp.ok(public.checkin_ficha_completar(:'id5', '', array_fill('a'::text, array[20]))->>'motivo' = 'limite', 'teto de fotos');
+select public.checkin_ficha_achar('39053344705', '1970-01-01') from generate_series(1, 6);
+select pg_temp.ok(public.checkin_ficha_achar('39053344705', '1970-01-01')->>'motivo' = 'limite', 'limite de consultas por CPF');
+select pg_temp.ok(not has_function_privilege('anon', 'public.checkin_ficha_achar(text, text)', 'execute'), 'anon não consulta');

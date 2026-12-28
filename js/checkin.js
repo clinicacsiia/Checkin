@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início > identificação > marcações > conferir > corrigir > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Com a chave de fila ligada no servidor (estado().fila = 'sim') há DUAS PORTAS: "tenho marcação" (… > marcações > contato > conferir > …) e "vim sem marcação" (dados > contato > confirmar > pronto))
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 5.0 — 28/12/2026 / Mudança: "não sou paciente" pede CPF + nascimento antes; quem já enviou só manda foto nova ou corrige o celular.
  * Versão 4.5 — 28/12/2026 / Mudança: leitura de foto mais tolerante; o erro diz formato e tamanho.
  * Versão 4.4 — 28/12/2026 / Mudança: fotos com dois botões, câmera e galeria (no Android a câmera não aparecia).
  * Versão 4.3 — 28/12/2026 / Mudança: e-mail obrigatório também para quem veio sem marcação.
@@ -17,7 +18,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261228i';
+  const VERSAO = '20261228j';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -111,14 +112,15 @@
   const temFotos = () => pedeFotos() && (E.fotos.documento.length > 0 || pedePedido() && !E.semPedido && E.fotos.pedido.length > 0 || !semCarteirinha() && E.fotos.carteirinha.length > 0);
   const semCarteirinha = () => (E.tipo === 'novo' ? E.novo?.usaConvenio === 'particular' : E.particular);
   const etapas = () => {
-    const base = E.tipo === 'novo' ? ['novo', 'confirmar', 'pronto'] : !filaOn() ? ['identificacao', 'marcacoes', 'conferir', 'confirmar', 'pronto']
+    if (E.etapa === 'jaEnviada') return ['antes', 'jaEnviada'];
+    const base = E.tipo === 'novo' ? ['antes', 'novo', 'confirmar', 'pronto'] : !filaOn() ? ['identificacao', 'marcacoes', 'conferir', 'confirmar', 'pronto']
       : E.tipo === 'sem' ? ['dados', 'contato', 'confirmar', 'pronto'] : ['identificacao', 'marcacoes', 'contato', 'conferir', 'confirmar', 'pronto'];
     if (pedeFotos()) base.splice(base.indexOf('confirmar'), 0, 'fotos');
     return base;
   };
   const antesDeConfirmar = () => (pedeFotos() ? 'fotos' : E.tipo === 'novo' ? 'novo' : E.tipo === 'sem' && filaOn() ? 'contato' : 'conferir');
   const seguirParaConfirmar = () => ir(pedeFotos() ? 'fotos' : 'confirmar');
-  const NOMES = { novo: 'Seu cadastro', fotos: 'Fotos', identificacao: 'Identificação', dados: 'Seus dados', quem: 'Quem vai ser atendido', marcacoes: 'Marcações de hoje', contato: 'Contato', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
+  const NOMES = { antes: 'Identificação', jaEnviada: 'Já recebemos', novo: 'Seu cadastro', fotos: 'Fotos', identificacao: 'Identificação', dados: 'Seus dados', quem: 'Quem vai ser atendido', marcacoes: 'Marcações de hoje', contato: 'Contato', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
   const ASSUNTOS = [['exame', 'Fazer um exame ou consulta (sem marcação)'], ['marcar', 'Marcar um exame ou consulta'], ['resultado', 'Buscar resultado ou laudo'], ['outro', 'Outro assunto']];
   const assuntoTxt = (cod) => (ASSUNTOS.find((a) => a[0] === cod) || [0, ''])[1];
   const NOME_FILA = { com_marcacao: 'Fila de quem tem marcação', sem_marcacao: 'Fila de quem não tem marcação' };
@@ -194,7 +196,7 @@
   function desenhar() {
     if (E.fim3d) { E.fim3d(); E.fim3d = null; }
     const corpo = h('main', { class: 'ck-corpo', id: 'corpo' });
-    const telas = { inicio: telaInicio, identificacao: telaIdentificacao, dados: telaDados, quem: telaQuem, marcacoes: telaMarcacoes, contato: telaContato, novo: telaNovo, fotos: telaFotos, conferir: telaConferir, corrigir: telaCorrigir,
+    const telas = { inicio: telaInicio, identificacao: telaIdentificacao, dados: telaDados, quem: telaQuem, marcacoes: telaMarcacoes, contato: telaContato, antes: telaAntes, jaEnviada: telaJaEnviada, novo: telaNovo, fotos: telaFotos, conferir: telaConferir, corrigir: telaCorrigir,
       confirmar: E.tipo === 'novo' ? telaConfirmarNovo : E.tipo === 'sem' && filaOn() ? telaConfirmarSem : telaConfirmar, pronto: E.tipo === 'novo' || (E.tipo === 'sem' && filaOn()) ? telaProntoSem : telaPronto };
     const { conteudo, botoes } = telas[E.etapa]();
     corpo.append(...conteudo.filter(Boolean));
@@ -466,7 +468,60 @@
   }
 
   // ---------- "Não sou paciente": tudo o que a recepção precisa para fazer o cadastro (nada é lido do Klingo) ----------
-  function irNovo() { E.tipo = 'novo'; E.erro = ''; E.form = null; E.errosForm = null; ir('novo'); }
+  function irNovo() { E.tipo = 'novo'; E.erro = ''; E.form = null; E.errosForm = null; ir('antes'); }
+  // Antes do formulário: CPF + nascimento. Quem já enviou não preenche de novo (e não vê o que enviou: esses dois dados são fáceis de descobrir).
+  function telaAntes() {
+    const a = E.antes || {}, er = E.errosForm || {};
+    const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); seguirAntes(form); } }, h('div', { class: 'ck-grade' },
+      campoTexto({ id: 'cpf', rotulo: 'CPF', mascara: 'cpf', inputmode: 'numeric', valor: mostrar.cpf(a.cpf || ''), erro: er.cpf }),
+      campoTexto({ id: 'nascimento', rotulo: 'Data de nascimento', mascara: 'data', inputmode: 'numeric', valor: a.data || '', erro: er.nascimento })));
+    return {
+      conteudo: [h('h1', {}, 'Primeira vez na clínica'), h('p', { class: 'sub' }, 'Digite o CPF e a data de nascimento de quem vai ser atendido.'), form],
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Voltar'), h('button', { class: 'ck-bt', type: 'button', disabled: E.ocupado, onclick: () => seguirAntes(form) }, E.ocupado ? 'Aguarde…' : 'Continuar')),
+    };
+  }
+  async function seguirAntes(form) {
+    if (E.ocupado) return;
+    const cpf = dig(form.elements.cpf.value), data = form.elements.nascimento.value, nasc = dataIso(data), erros = {};
+    if (!ehCpf(cpf)) erros.cpf = cpf ? 'Confira o CPF.' : 'Campo obrigatório.';
+    if (!nasc || nasc > hojeIso()) erros.nascimento = data ? 'Data assim: 20/05/1990.' : 'Campo obrigatório.';
+    E.antes = { cpf, data };
+    if (erros.cpf || erros.nascimento) { E.errosForm = erros; desenhar(); const p = raiz.querySelector('[aria-invalid="true"]'); if (p) p.focus(); return; }
+    E.errosForm = null; E.ocupado = true; desenhar();
+    const r = await API.acharFicha({ cpf, nascimento: nasc });
+    E.ocupado = false;
+    if (r.achou) { E.ja = { cpf, nascimento: nasc, senha: r.senha, celular: '', enviado: false }; E.fotos = { documento: [], pedido: [], carteirinha: [] }; return ir('jaEnviada'); }
+    E.novo = { ...E.novo, cpf, nascimento: nasc };
+    ir('novo');
+  }
+  function telaJaEnviada() {
+    const j = E.ja;
+    const celular = campoTexto({ id: 'celular', rotulo: 'Celular novo (só se mudou)', largo: true, mascara: 'fone', inputmode: 'tel', valor: j.celular, erro: (E.errosForm || {}).celular });
+    celular.addEventListener('input', (ev) => { j.celular = ev.target.value; });
+    return {
+      conteudo: [h('h1', {}, 'Já recebemos seus dados'), h('p', { class: 'sub' }, 'Não precisa preencher de novo. Diga na recepção que você chegou.'),
+        j.senha ? h('p', { class: 'ck-aviso' }, `Sua senha de hoje é ${j.senha}.`) : null,
+        j.enviado ? h('p', { class: 'ck-aviso', role: 'status' }, 'Atualização enviada.') : null,
+        h('p', { class: 'ck-info' }, 'Se faltou alguma foto ou o celular mudou, envie abaixo.'),
+        h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); atualizarFicha(); } }, celular),
+        blocoFotos('documento'), blocoFotos('pedido'), blocoFotos('carteirinha'), erroEl()],
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Concluir'), h('button', { class: 'ck-bt', type: 'button', disabled: E.ocupado, onclick: atualizarFicha }, E.ocupado ? 'Enviando…' : 'Enviar atualização')),
+    };
+  }
+  async function atualizarFicha() {
+    if (E.ocupado) return;
+    const j = E.ja, cel = dig(j.celular), temFoto = Object.values(E.fotos).some((l) => l.length);
+    E.errosForm = null; E.erro = ''; j.enviado = false;
+    if (cel && (cel.length !== 11 || cel[2] !== '9')) { E.errosForm = { celular: 'Celular com DDD: (71) 99999-9999.' }; return desenhar(); }
+    if (!cel && !temFoto) { E.erro = 'Anexe uma foto ou digite o celular novo.'; return desenhar(); }
+    E.ocupado = true; desenhar();
+    const fotos = Object.fromEntries(Object.entries(E.fotos).map(([k, l]) => [k, l.map((u) => u.split(',')[1])]));
+    const r = await API.completarFicha({ cpf: j.cpf, nascimento: j.nascimento, celular: cel, fotos });
+    E.ocupado = false;
+    if (r.ok) { j.enviado = true; j.celular = ''; E.fotos = { documento: [], pedido: [], carteirinha: [] }; }
+    else E.erro = r.motivo === 'bloqueado' ? 'Muitos envios. Procure a recepção.' : 'Não conseguimos enviar. Tente de novo ou procure a recepção.';
+    desenhar();
+  }
   const CAMPOS_NOVO = [
     { id: 'nome', rotulo: 'Nome completo', largo: true, max: 120, autocomplete: 'name', obrigatorio: true },
     { id: 'cpf', rotulo: 'CPF', tipo: 'cpf', obrigatorio: true },
@@ -508,7 +563,7 @@
     return {
       conteudo: [h('h1', {}, 'Primeira vez na clínica'), h('p', { class: 'sub' }, 'Preencha seus dados. A recepção usa para fazer o seu cadastro e falar com você.'),
         h('p', { class: 'ck-aviso', id: 'achou', role: 'status', hidden: !E.busca?.achou }, E.busca?.achou ? ACHOU : ''), form],
-      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Voltar'), h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarNovo(form) }, 'Continuar')),
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('antes') }, 'Voltar'), h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarNovo(form) }, 'Continuar')),
     };
   }
   // Com CPF, nascimento e celular preenchidos, procura o cadastro no Klingo (o servidor só entrega se CPF e nascimento conferirem) e completa SÓ o que está vazio.
@@ -833,7 +888,7 @@
   }
 
   function recomecar() {
-    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, dados: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null });
+    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, dados: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null, antes: null, ja: null });
     desenhar();
   }
 

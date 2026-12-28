@@ -50,4 +50,18 @@ await t("apaga as fichas vencidas antes de gravar", async () => {
   await tratar({ acao: "ficha", dados, fotos: { documento: [jpg] } }, d({ checkin_ficha_vencidas: [{ id: "v1", arquivos: ["v1/pedido-1.jpg"] }] }));
   assert.deepEqual(apagadas, ["v1/pedido-1.jpg"]); assert.ok(chamadas.some((c) => c[0] === "checkin_ficha_apagar"));
 });
+await t("já enviou: diz só que achou e a senha (sem id nem dados)", async () => {
+  const r = await tratar({ acao: "ficha_achar", cpf: "529.982.247-25", nascimento: "1990-05-20" }, d({ checkin_ficha_achar: { ok: true, achou: true, id: "f9", senha: 7 } }));
+  assert.deepEqual(r.corpo, { ok: true, achou: true, senha: 7 });
+});
+await t("completar: nome de arquivo novo, celular vai ao banco; sem ficha não sobe nada", async () => {
+  subidas = [];
+  const c = { acao: "ficha_completar", cpf: "52998224725", nascimento: "1990-05-20", celular: "71922222222", fotos: { documento: [jpg] } };
+  assert.equal((await tratar(c, d({ checkin_ficha_achar: { ok: true, achou: true, id: "f9" }, checkin_ficha_completar: { ok: true } }))).corpo.ok, true);
+  assert.match(subidas[0], /^f9\/documento-[a-z0-9]+-1\.jpg$/);
+  assert.equal(chamadas.find((x) => x[0] === "checkin_ficha_completar")![1].p_celular, "71922222222");
+  subidas = [];
+  assert.equal((await tratar(c, d({ checkin_ficha_achar: { ok: true, achou: false } }))).corpo.motivo, "nao_existe");
+  assert.equal(subidas.length, 0);
+});
 console.log(n, "testes ok");

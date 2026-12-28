@@ -14,7 +14,7 @@
 // Versão 1.0 — 04/12/2026 / Mudança: primeira versão (Fase 2, só leitura).
 import { dataIso, KlingoApi, KlingoErro, nomeConfere, resumoPaciente, resumoVoucher } from "./klingo-api.ts";
 import { identificar } from "./identificar.ts";
-import { fichaNaoPaciente, type Fotos, gravarFicha, lerFotos } from "./ficha.ts";
+import { fichaAchar, fichaCompletar, fichaNaoPaciente, type Fotos, gravarFicha, lerFotos } from "./ficha.ts";
 
 export type Rpc = (nome: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error?: unknown }>;
 export type Deps = { rpc: Rpc; api: KlingoApi; hoje: () => string; fotos?: Fotos };
@@ -320,6 +320,8 @@ export async function tratar(c: Record<string, unknown>, d: Deps): Promise<Resp>
     }
     if (acao === "ficha") return d.fotos ? await fichaNaoPaciente(c, d, d.fotos) : falha("erro");
     if (acao === "documentos") return await documentos(c, d);
+    if (acao === "ficha_achar") return await fichaAchar(c, d);
+    if (acao === "ficha_completar") return d.fotos ? await fichaCompletar(c, d, d.fotos) : falha("erro");
     if (acao === "filhos") {
       const f = obj((await d.rpc("checkin_filhos_listar", { p_token: c.sessao })).data);
       if (f.ok !== true) return falha(txt(f.motivo) === "expirada" ? "expirada" : "sessao", 401);
