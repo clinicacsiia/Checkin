@@ -118,3 +118,10 @@
 .ck-senha .fila { display: inline-block; margin: 6px 0 4px; font-weight: 700; font-size: 15px; padding: 4px 12px; border-radius: 12px; background: var(--csi-primary-soft); color: var(--csi-primary-strong); }
 .ck-senha p { margin: 6px 0 2px; font-size: 16.5px; }
 .ck-senha small { color: var(--csi-text-secondary); font-size: 13px; }
+
+/* Fotos do pedido e da carteirinha */
+.ck-anexar { display: flex; align-items: center; justify-content: center; min-height: 50px; border: 2px dashed var(--csi-primary-strong); border-radius: 12px; color: var(--csi-primary-strong); font-weight: 700; cursor: pointer; margin-top: 6px; }
+.ck-card input[type=file]:focus-visible + *, .ck-card:focus-within .ck-anexar { outline: 3px solid var(--csi-primary); outline-offset: 2px; }
+.ck-fotos { display: flex; flex-wrap: wrap; gap: 10px; }
+.ck-fotos figure { margin: 0; text-align: center; }
+.ck-fotos img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid var(--csi-border-strong); display: block; }

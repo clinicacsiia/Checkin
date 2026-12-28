@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node real.navegador.mjs"
+    "test": "node real.navegador.mjs && node ficha.navegador.mjs"
   },
   "devDependencies": {
     "playwright": "^1.48.0"

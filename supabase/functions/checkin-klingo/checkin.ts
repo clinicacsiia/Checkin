@@ -8,14 +8,16 @@
 //     Cada escrita passa por checkin_operacao (chave única: clique duplo = uma escrita; resultado incerto nunca é refeito).
 //   fila_entrar: quem chegou SEM marcação (nada do Klingo é lido): nome, assunto (lista fechada) e contato → checkin_fila_entrar → senha + posição. confirmar: com `contato`, entra na fila certa (com/sem marcação).
 //   -> saída (JSON enxuto; o id P…, o token do Klingo e o cadastro nunca vão para log nem para o banco; no banco só NOMES de campos e números de marcação)
+// Versão 4.0 — 28/12/2026 / Mudança: fichas para a recepção ("não sou paciente" e fotos do pedido/carteirinha), ver ficha.ts. Parte 4 do banco.
 // Versão 3.0 — 21/12/2026 / Mudança: duas filas (checkin_fila): porta "sem marcação" (acao fila_entrar) e entrada na fila de quem fez o check-in (confirmar devolve `fila`). Parte 3 do banco.
 // Versão 2.0 — 04/12/2026 / Mudança: filhos do responsável, gravação no Klingo com leitura de volta, check-in pela API e pendências da recepção (Fases 3 e 4).
 // Versão 1.0 — 04/12/2026 / Mudança: primeira versão (Fase 2, só leitura).
 import { dataIso, KlingoApi, KlingoErro, nomeConfere, resumoPaciente, resumoVoucher } from "./klingo-api.ts";
 import { identificar } from "./identificar.ts";
+import { fichaNaoPaciente, type Fotos, gravarFicha, lerFotos } from "./ficha.ts";
 
 export type Rpc = (nome: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error?: unknown }>;
-export type Deps = { rpc: Rpc; api: KlingoApi; hoje: () => string };
+export type Deps = { rpc: Rpc; api: KlingoApi; hoje: () => string; fotos?: Fotos };
 export type Resp = { status: number; corpo: Record<string, unknown> };
 
 const ok = (corpo: Record<string, unknown> = {}): Resp => ({ status: 200, corpo: { ok: true, ...corpo } });
@@ -87,7 +89,7 @@ export function lerContato(v: unknown): Contato | null {
 const nomeFila = (v: unknown) => { const n = limpo(txt(v), 121); return n.length <= 120 && n.split(" ").filter((x) => x.length > 1).length >= 2 ? n.toUpperCase() : null; };
 export type Fila = { tipo: "com_marcacao" | "sem_marcacao"; senha: number; posicao: number; a_frente: number };
 /** Entra na fila (banco confere de novo tudo). null = não entrou; `motivo` diz por quê. */
-async function entrarNaFila(d: Deps, tipo: Fila["tipo"], nome: string, ct: Contato, assunto: string, hora: string): Promise<{ fila?: Fila; motivo?: string }> {
+export async function entrarNaFila(d: Deps, tipo: Fila["tipo"], nome: string, ct: Contato, assunto: string, hora: string): Promise<{ fila?: Fila; motivo?: string }> {
   const { data, error } = await d.rpc("checkin_fila_entrar", { p_tipo: tipo, p_nome: nome, p_telefone: ct.celular, p_email: ct.email, p_whatsapp: ct.whatsapp, p_motivo: assunto, p_hora: hora });
   const r = obj(data);
   if (error || r.ok !== true) return { motivo: txt(r.motivo) || "erro" };
@@ -261,6 +263,17 @@ async function confirmar(c: Record<string, unknown>, d: Deps): Promise<Resp> {
   return ok({ gravados, pendentes, checkin, checkin_desligado: desligado && ids.length > 0, ...(op.fila === "sim" ? { fila } : {}) });   // `fila` só aparece com a chave ligada: a resposta antiga não muda
 }
 
+/** Fotos de quem JÁ é paciente (antes do confirmar): a ficha leva só nome, contato, números das marcações e as fotos. A fila é a do confirmar. */
+async function documentos(c: Record<string, unknown>, d: Deps): Promise<Resp> {
+  const contato = lerContato(c.contato), fotos = lerFotos(c.fotos);
+  if (!fotos?.length || !d.fotos) return falha("formato", 400);
+  const s = await sessaoDoPaciente(d, c.sessao); if (s.erro) return s.erro;
+  const cad = mapearCadastro(await d.api.paciente(s.klingo!));
+  const marcacoes = (Array.isArray(c.marcacoes) ? c.marcacoes : []).map(txt).filter((x) => /^\d{1,12}$/.test(x)).slice(0, 10).join(", ");
+  const dados = { nome: cad.pessoais.nome.slice(0, 120), ...(contato ?? { celular: cad.contato.celular, telefone: "", email: "", whatsapp: "" }), marcacoes };
+  return await gravarFicha(d, d.fotos, "paciente", dados, fotos, async () => null);
+}
+
 export async function tratar(c: Record<string, unknown>, d: Deps): Promise<Resp> {
   const acao = txt(c.acao);
   try {
@@ -291,15 +304,22 @@ export async function tratar(c: Record<string, unknown>, d: Deps): Promise<Resp>
     }
     if (acao === "estado") {   // o que está ligado (a tela mostra avisos honestos); nenhum dado de paciente
       const o = obj((await d.rpc("checkin_opcoes", {})).data);
-      return ok({ modo: ["sim", "teste"].includes(txt(o.modo)) ? txt(o.modo) : "nao", grava: txt(o.grava) === "direto" ? "direto" : "nao", faz_checkin: txt(o.faz_checkin) === "sim" ? "sim" : "nao", fila: txt(o.fila) === "sim" ? "sim" : "nao" });
+      return ok({ modo: ["sim", "teste"].includes(txt(o.modo)) ? txt(o.modo) : "nao", grava: txt(o.grava) === "direto" ? "direto" : "nao", faz_checkin: txt(o.faz_checkin) === "sim" ? "sim" : "nao", fila: txt(o.fila) === "sim" ? "sim" : "nao", ...(txt(o.ficha) === "sim" ? { ficha: "sim" } : {}) });
     }
     if (acao === "fila_entrar") {   // "vim sem marcação": não identifica no Klingo e não lê nada dele; só nome, assunto e contato vão para a fila
       const nome = nomeFila(c.nome), contato = lerContato(c.contato), assunto = txt(c.motivo);
       if (!nome || !contato || !ASSUNTOS.has(assunto)) return falha("formato", 400);
+      if (c.fotos !== undefined) {   // com foto do pedido/carteirinha: vira também uma ficha para a recepção
+        const fotos = lerFotos(c.fotos);
+        if (!fotos?.length || !d.fotos) return falha("formato", 400);
+        return await gravarFicha(d, d.fotos, "paciente", { nome, assunto, ...contato }, fotos, async () => (await entrarNaFila(d, "sem_marcacao", nome, contato, assunto, "")).fila ?? null);
+      }
       const r = await entrarNaFila(d, "sem_marcacao", nome, contato, assunto, "");
       if (r.fila) return ok({ fila: r.fila });
       return falha(r.motivo === "desligado" ? "desligado" : r.motivo === "limite" ? "bloqueado" : r.motivo === "erro" ? "erro" : "formato");
     }
+    if (acao === "ficha") return d.fotos ? await fichaNaoPaciente(c, d, d.fotos) : falha("erro");
+    if (acao === "documentos") return await documentos(c, d);
     if (acao === "filhos") {
       const f = obj((await d.rpc("checkin_filhos_listar", { p_token: c.sessao })).data);
       if (f.ok !== true) return falha(txt(f.motivo) === "expirada" ? "expirada" : "sessao", 401);
