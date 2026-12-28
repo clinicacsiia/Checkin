@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início > identificação > marcações > conferir > corrigir > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Com a chave de fila ligada no servidor (estado().fila = 'sim') há DUAS PORTAS: "tenho marcação" (… > marcações > contato > conferir > …) e "vim sem marcação" (dados > contato > confirmar > pronto))
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 4.5 — 28/12/2026 / Mudança: leitura de foto mais tolerante; o erro diz formato e tamanho.
  * Versão 4.4 — 28/12/2026 / Mudança: fotos com dois botões, câmera e galeria (no Android a câmera não aparecia).
  * Versão 4.3 — 28/12/2026 / Mudança: e-mail obrigatório também para quem veio sem marcação.
  * Versão 4.2 — 28/12/2026 / Mudança: "não sou paciente" completa os campos vazios com o que o Klingo já tem (CPF + nascimento conferidos, com o celular preenchido).
@@ -16,7 +17,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261228h';
+  const VERSAO = '20261228i';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -580,27 +581,45 @@
   // ---------- fotos do pedido médico e da carteirinha (reduzidas no aparelho antes de enviar; ficam só na memória) ----------
   const FOTOS = { documento: { titulo: 'Documento principal (RG ou CNH)', ic: '🪪', max: 2, ajuda: 'Do paciente. Frente e verso.' }, pedido: { titulo: 'Pedido médico', ic: '📄', max: 3 }, carteirinha: { titulo: 'Carteirinha do convênio', ic: '💳', max: 2, ajuda: 'Frente e, se tiver dados, o verso.' } };
   const fotosParaApi = () => ({ documento: E.fotos.documento.map((u) => u.split(',')[1]), pedido: E.semPedido || !pedePedido() ? [] : E.fotos.pedido.map((u) => u.split(',')[1]), carteirinha: semCarteirinha() ? [] : E.fotos.carteirinha.map((u) => u.split(',')[1]) });
-  async function prepararFoto(arquivo) {
-    const img = new Image(), url = URL.createObjectURL(arquivo);
+  // Abre a imagem por dois caminhos: <img> e, se falhar, createImageBitmap já reduzindo (fotos enormes estouram a memória do celular).
+  async function abrirImagem(blob) {
+    const url = URL.createObjectURL(blob);
     try {
+      const img = new Image();
       await new Promise((ok, falha) => { img.onload = ok; img.onerror = falha; img.src = url; });
-      let lado = 1600, saida = '';
-      do {
-        const f = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight)), cv = h('canvas', {});
-        cv.width = Math.max(1, Math.round(img.naturalWidth * f)); cv.height = Math.max(1, Math.round(img.naturalHeight * f));
-        const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
-        saida = cv.toDataURL('image/jpeg', 0.75); lado = Math.round(lado * 0.75);
-      } while (saida.length > 1600000 && lado > 500);
-      return saida;
+      return { fonte: img, larg: img.naturalWidth, alt: img.naturalHeight };
+    } catch (e) {
+      const b = await createImageBitmap(blob, { resizeWidth: 1600, resizeQuality: 'medium' });
+      return { fonte: b, larg: b.width, alt: b.height };
     } finally { URL.revokeObjectURL(url); }
+  }
+  async function prepararFoto(arquivo) {
+    // copia o arquivo para a memória antes: foto que está na nuvem ou em outro app pode deixar de ser lida no meio
+    const { fonte, larg, alt } = await abrirImagem(new Blob([await arquivo.arrayBuffer()], { type: arquivo.type }));
+    let lado = 1600, saida = '';
+    do {
+      const f = Math.min(1, lado / Math.max(larg, alt)), cv = h('canvas', {});
+      cv.width = Math.max(1, Math.round(larg * f)); cv.height = Math.max(1, Math.round(alt * f));
+      const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(fonte, 0, 0, cv.width, cv.height);
+      saida = cv.toDataURL('image/jpeg', 0.75); lado = Math.round(lado * 0.75);
+    } while (saida.length > 1600000 && lado > 500);
+    if (!saida.startsWith('data:image/jpeg')) throw new Error('conversão');
+    return saida;
+  }
+  // Mensagem com formato e tamanho (sem o nome do arquivo), para um print já dizer o que falhou.
+  function erroFoto(a) {
+    const formato = (a.type.split('/')[1] || (a.name.split('.').pop() || '?')).toLowerCase().slice(0, 10), tamanho = (a.size / 1048576).toFixed(1).replace('.', ',') + ' MB';
+    const dica = /hei[cf]/.test(formato) ? 'Este aparelho não abre foto HEIC. Use "Tirar foto" ou mande um print da foto.' : 'Tente "Tirar foto" ou mande um print da foto.';
+    return `Não conseguimos abrir essa imagem (${formato}, ${tamanho}). ${dica}`;
   }
   function blocoFotos(tipo) {
     const F = FOTOS[tipo], lista = E.fotos[tipo];
     const receber = async (ev) => {
       E.erro = '';
       for (const a of [...ev.target.files].slice(0, F.max - lista.length)) {
-        try { lista.push(await prepararFoto(a)); } catch (e) { E.erro = 'Não conseguimos abrir essa imagem. Tire a foto de novo.'; }
+        try { lista.push(await prepararFoto(a)); } catch (e) { E.erro = erroFoto(a); }
       }
+      ev.target.value = '';   // permite escolher o mesmo arquivo de novo
       desenhar();
     };
     // Dois caminhos separados: no Android o seletor comum abre só a galeria; `capture` abre a câmera direto.

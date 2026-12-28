@@ -53,6 +53,8 @@ try {
   assert.equal(await page.locator('#f-cam-pedido').getAttribute('capture'), 'environment', 'botão que abre a câmera');
   assert.equal(await page.locator('#f-foto-pedido').getAttribute('capture'), null, 'botão da galeria');
   assert.equal(await page.getByText('Tirar foto').count(), 3); assert.equal(await page.getByText('Escolher da galeria').count(), 3);
+  await page.locator('#f-foto-pedido').setInputFiles({ name: 'f.heic', mimeType: 'image/heic', buffer: Buffer.from('nao e imagem') });
+  await page.getByText('Não conseguimos abrir essa imagem (heic').waitFor();
   await anexar('pedido'); await page.locator('img[alt="Pedido médico, foto 1"]').waitFor();
   await anexar('carteirinha'); await page.locator('img[alt="Carteirinha do convênio, foto 1"]').waitFor();
   assert.ok(await seguir.isDisabled(), 'sem o documento não continua');
