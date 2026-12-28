@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início > identificação > marcações > conferir > corrigir > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Com a chave de fila ligada no servidor (estado().fila = 'sim') há DUAS PORTAS: "tenho marcação" (… > marcações > contato > conferir > …) e "vim sem marcação" (dados > contato > confirmar > pronto))
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 4.1 — 28/12/2026 / Mudança: foto do documento principal (RG ou CNH), obrigatória no passo das fotos.
  * Versão 4.0 — 28/12/2026 / Mudança: "Não sou paciente" e foto do pedido médico e da carteirinha (só com a chave de ficha ligada no servidor).
  * Versão 3.0 — 21/12/2026 / Mudança: duas portas e duas filas, passo de contato com WhatsApp e senha na tela final (tudo só com a chave de fila ligada no servidor).
  * Versão 2.0 — 04/12/2026 / Mudança: etapa "Quem vai ser atendido?" (responsável + filhos), mensagens conforme o que está ligado no servidor e tela final sem "pronto" falso.
@@ -12,7 +13,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261228a';
+  const VERSAO = '20261228b';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -92,7 +93,7 @@
   const exibir = (C, v) => (v ? (mostrar[C.tipo] ? mostrar[C.tipo](v) : v) : '');
 
   // ---------- estado ----------
-  const E = { etapa: 'inicio', tipo: null, contato: null, sessao: null, filhos: [], opcoes: { modo: 'nao', grava: 'nao', faz_checkin: 'nao', fila: 'nao', ficha: 'nao' }, fotos: { pedido: [], carteirinha: [] }, semPedido: false, particular: false, marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '' };
+  const E = { etapa: 'inicio', tipo: null, contato: null, sessao: null, filhos: [], opcoes: { modo: 'nao', grava: 'nao', faz_checkin: 'nao', fila: 'nao', ficha: 'nao' }, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '' };
   const raiz = document.getElementById('app');
 
   // Fila ligada no servidor = duas portas (tipo 'marcacao' ou 'sem'). Desligada = o check-in de sempre.
@@ -101,8 +102,9 @@
   // Ficha ligada = "Não sou paciente" e o passo das fotos (também decidido ao sair da tela inicial).
   const fichaOn = () => (E.etapa === 'inicio' ? E.opcoes.ficha === 'sim' : E.usaFicha === true);
   // Fotos: sempre no check-in com marcação; para quem veio sem marcação ou não é paciente, só para exame/consulta ou marcação.
-  const pedeFotos = () => fichaOn() && (E.tipo === 'novo' ? ['exame', 'marcar'].includes(E.novo?.assunto) : E.tipo === 'sem' && filaOn() ? ['exame', 'marcar'].includes(E.dados?.motivo) : true);
-  const temFotos = () => pedeFotos() && (!E.semPedido && E.fotos.pedido.length > 0 || !semCarteirinha() && E.fotos.carteirinha.length > 0);
+  const pedePedido = () => E.tipo !== 'novo' || ['exame', 'marcar'].includes(E.novo?.assunto);
+  const pedeFotos = () => fichaOn() && (E.tipo === 'novo' ? true : E.tipo === 'sem' && filaOn() ? ['exame', 'marcar'].includes(E.dados?.motivo) : true);
+  const temFotos = () => pedeFotos() && (E.fotos.documento.length > 0 || pedePedido() && !E.semPedido && E.fotos.pedido.length > 0 || !semCarteirinha() && E.fotos.carteirinha.length > 0);
   const semCarteirinha = () => (E.tipo === 'novo' ? E.novo?.usaConvenio === 'particular' : E.particular);
   const etapas = () => {
     const base = E.tipo === 'novo' ? ['novo', 'confirmar', 'pronto'] : !filaOn() ? ['identificacao', 'marcacoes', 'conferir', 'confirmar', 'pronto']
@@ -308,7 +310,7 @@
     E.marcacoes = marc.filter((m) => m.status === 'agendado');
     E.escolhidas = new Set(E.marcacoes.map((m) => m.id));
     E.original = cad; E.atual = JSON.parse(JSON.stringify(cad)); E.aceite = false;
-    E.fotos = { pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false; E.fotosEnviadas = false; E.fotosFalharam = false;   // fotos são de UMA pessoa
+    E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false; E.fotosEnviadas = false; E.fotosFalharam = false;   // fotos são de UMA pessoa
     E.ocupado = false;
     ir('marcacoes');
   }
@@ -538,8 +540,8 @@
   }
 
   // ---------- fotos do pedido médico e da carteirinha (reduzidas no aparelho antes de enviar; ficam só na memória) ----------
-  const FOTOS = { pedido: { titulo: 'Pedido médico', ic: '📄', max: 3 }, carteirinha: { titulo: 'Carteirinha do convênio', ic: '💳', max: 2, ajuda: 'Frente e, se tiver dados, o verso.' } };
-  const fotosParaApi = () => ({ pedido: E.semPedido ? [] : E.fotos.pedido.map((u) => u.split(',')[1]), carteirinha: semCarteirinha() ? [] : E.fotos.carteirinha.map((u) => u.split(',')[1]) });
+  const FOTOS = { documento: { titulo: 'Documento principal (RG ou CNH)', ic: '🪪', max: 2, ajuda: 'Do paciente. Frente e verso.' }, pedido: { titulo: 'Pedido médico', ic: '📄', max: 3 }, carteirinha: { titulo: 'Carteirinha do convênio', ic: '💳', max: 2, ajuda: 'Frente e, se tiver dados, o verso.' } };
+  const fotosParaApi = () => ({ documento: E.fotos.documento.map((u) => u.split(',')[1]), pedido: E.semPedido || !pedePedido() ? [] : E.fotos.pedido.map((u) => u.split(',')[1]), carteirinha: semCarteirinha() ? [] : E.fotos.carteirinha.map((u) => u.split(',')[1]) });
   async function prepararFoto(arquivo) {
     const img = new Image(), url = URL.createObjectURL(arquivo);
     try {
@@ -570,19 +572,19 @@
   }
   function telaFotos() {
     const marcar = (chave, texto) => h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', id: 'f-' + chave, checked: E[chave], onchange: (ev) => { E[chave] = ev.target.checked; desenhar(); } }), h('span', {}, texto));
-    const okPedido = E.semPedido || E.fotos.pedido.length > 0, okCart = semCarteirinha() || E.fotos.carteirinha.length > 0;
+    const okDoc = E.fotos.documento.length > 0, okPedido = !pedePedido() || E.semPedido || E.fotos.pedido.length > 0, okCart = semCarteirinha() || E.fotos.carteirinha.length > 0;
     const voltar = E.tipo === 'novo' ? 'novo' : E.tipo === 'sem' && filaOn() ? 'contato' : 'conferir';
     return {
-      conteudo: [h('h1', {}, 'Fotos do pedido e da carteirinha'), h('p', { class: 'sub' }, 'Fotografe o papel inteiro, com boa luz, para a recepção conseguir ler.'),
-        E.semPedido ? null : blocoFotos('pedido'), marcar('semPedido', 'Não tenho pedido médico'),
+      conteudo: [h('h1', {}, 'Fotos dos documentos'), h('p', { class: 'sub' }, 'Fotografe o papel inteiro, com boa luz, para a recepção conseguir ler.'),
+        blocoFotos('documento'), !pedePedido() || E.semPedido ? null : blocoFotos('pedido'), pedePedido() ? marcar('semPedido', 'Não tenho pedido médico') : null,
         semCarteirinha() ? null : blocoFotos('carteirinha'), E.tipo === 'novo' ? null : marcar('particular', 'É particular (sem carteirinha)'),
         erroEl()],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir(voltar) }, 'Voltar'),
-        h('button', { class: 'ck-bt', type: 'button', disabled: !(okPedido && okCart), onclick: () => { E.aceite = false; ir('confirmar'); } }, 'Continuar')),
+        h('button', { class: 'ck-bt', type: 'button', disabled: !(okDoc && okPedido && okCart), onclick: () => { E.aceite = false; ir('confirmar'); } }, 'Continuar')),
     };
   }
-  const cartaoFotos = () => { const a = E.semPedido ? 0 : E.fotos.pedido.length, b = semCarteirinha() ? 0 : E.fotos.carteirinha.length;
-    return cartao('📷', 'Fotos', h('p', { class: 'ck-info' }, `Pedido médico: ${a || 'não enviado'} · Carteirinha: ${b || 'não enviada'}`)); };
+  const cartaoFotos = () => { const a = E.semPedido || !pedePedido() ? 0 : E.fotos.pedido.length, b = semCarteirinha() ? 0 : E.fotos.carteirinha.length;
+    return cartao('📷', 'Fotos', h('p', { class: 'ck-info' }, `Documento: ${E.fotos.documento.length} · Pedido médico: ${a || 'não enviado'} · Carteirinha: ${b || 'não enviada'}`)); };
 
   function validar(C, v) {
     if (C.so_leitura) return '';
@@ -688,7 +690,7 @@
     try {
       if (E.tipo === 'novo') {
         const { usaConvenio, ...dados } = E.novo;
-        const r = await API.enviarFicha({ dados, fotos: pedeFotos() ? fotosParaApi() : {} });
+        const r = await API.enviarFicha({ dados, fotos: fotosParaApi() });
         if (!r.ok) {
           E.ocupado = false;
           E.erro = { desligado: 'O envio pelo celular ainda não está disponível. Procure a recepção.', bloqueado: 'Muitos envios agora. Procure a recepção.', formato: 'Confira os dados. Se continuar, procure a recepção.' }[r.motivo] || 'Não conseguimos enviar. Tente de novo ou procure a recepção.';
@@ -772,7 +774,7 @@
   }
 
   function recomecar() {
-    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, dados: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false });
+    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, dados: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false });
     desenhar();
   }
 

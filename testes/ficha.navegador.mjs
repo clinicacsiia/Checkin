@@ -37,15 +37,16 @@ try {
   const seguir = page.getByRole('button', { name: 'Continuar' });
   assert.ok(await seguir.isDisabled(), 'sem as fotos não continua');
   await anexar('pedido'); await page.locator('img[alt="Pedido médico, foto 1"]').waitFor();
-  assert.ok(await seguir.isDisabled(), 'convênio exige a carteirinha');
   await anexar('carteirinha'); await page.locator('img[alt="Carteirinha do convênio, foto 1"]').waitFor();
+  assert.ok(await seguir.isDisabled(), 'sem o documento não continua');
+  await anexar('documento'); await page.locator('img[alt="Documento principal (RG ou CNH), foto 1"]').waitFor();
   await page.screenshot({ path: path.join(saida, 'np-2-fotos.png'), fullPage: true });
   await seguir.click();
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Enviar para a recepção' }).click();
   await page.getByRole('heading', { name: 'Você está na fila' }).waitFor();
   assert.equal(ficha.dados.cpf, '52998224725'); assert.equal(ficha.dados.nascimento, '1990-05-20'); assert.equal(ficha.dados.whatsapp, '71900000000'); assert.equal(ficha.dados.convenio, 'OPERADORA DE TESTE');
-  assert.ok(ficha.fotos.pedido[0].startsWith('/9j/') && ficha.fotos.carteirinha.length === 1, 'fotos vão como JPEG');
+  assert.ok(ficha.fotos.pedido[0].startsWith('/9j/') && ficha.fotos.carteirinha.length === 1 && ficha.fotos.documento.length === 1, 'fotos vão como JPEG');
 
   // ---------- painel
   await page.setViewportSize({ width: 1200, height: 800 });
