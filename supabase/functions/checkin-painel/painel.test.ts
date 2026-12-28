@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { procurar, tratar } from "./painel.ts";
 
-const rel = (linhas: unknown[], titulos = ["Nome", "CPF", "Data de Nascimento", "Ativo"]) => ({ result: { columns: titulos.map((t, i) => ({ name: "col" + i, title: t })), data: linhas } });
-const R = rel([{ col0: "Ana de Teste", col1: "529.982.247-25", col2: "20/05/1990", col3: "Sim" }, { col0: "Ex Funcionario", col1: "11144477735", col2: "1980-01-01", col3: "Não" }]);
+const rel = (linhas: unknown[], titulos = ["Usuário - Nome", "Usuário - CPF", "Usuário - Data de Nascimento", "Ativo", "Usuário - Módulos"]) => ({ result: { columns: titulos.map((t, i) => ({ name: "col" + i, title: t })), data: linhas } });
+const R = rel([{ col0: "Ana de Teste", col1: "529.982.247-25", col2: "20/05/1990", col3: "Sim", col4: "Agenda, Recepção" }, { col0: "Ex Funcionario", col1: "11144477735", col2: "1980-01-01", col3: "Não", col4: "Recepção" }, { col0: "Medico de Teste", col1: "39053344705", col2: "1970-01-01", col3: "Sim", col4: "Atendimento médico, Laudos" }]);
 let chamadas: string[] = [];
 const ID = "00000000-0000-0000-0000-000000000001";
 const bd = (o: Record<string, unknown> = {}) => (nome: string, args: Record<string, unknown>) => {
@@ -19,8 +19,11 @@ let n = 0; const t = async (nome: string, f: () => Promise<void> | void) => { ch
 
 await t("funcionário do relatório entra; só o primeiro nome volta", async () => { assert.deepEqual((await entrar("52998224725", "1990-05-20")).corpo, { ok: true, token: "tk", nome: "ANA" }); });
 await t("nascimento errado, fora do relatório ou inativo: negado, sem sessão", async () => {
-  for (const [c, nasc] of [["52998224725", "1991-05-20"], ["39053344705", "1990-05-20"], ["11144477735", "1980-01-01"]]) assert.equal((await entrar(c, nasc)).corpo.motivo, "negado");
+  for (const [c, nasc] of [["52998224725", "1991-05-20"], ["39053344705", "1970-01-01"], ["11144477735", "1980-01-01"]]) assert.equal((await entrar(c, nasc)).corpo.motivo, "negado");
   assert.ok(!chamadas.some((x) => x.startsWith("checkin_painel_abrir")));
+});
+await t("relatório sem a coluna de módulos: NEGA", async () => {
+  assert.equal((await entrar("52998224725", "1990-05-20", d({}, rel([], ["Nome", "CPF", "Data de Nascimento"])))).corpo.motivo, "colunas");
 });
 await t("relatório sem CPF ou nascimento: NEGA", async () => {
   assert.equal((await entrar("52998224725", "1990-05-20", d({}, rel([], ["Nome", "Telefone"])))).corpo.motivo, "colunas");

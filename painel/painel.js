@@ -60,7 +60,7 @@
       try {
         const r = await chamar('entrar', { cpf: d, nascimento: `${m[3]}-${m[2]}-${m[1]}` });
         if (r.ok) { guardar(r.token); return iniciar(); }
-        erro.textContent = { negado: 'Acesso não aprovado. Confira os dados ou fale com o responsável.', bloqueado: 'Muitas tentativas. Espere 15 minutos.', colunas: 'O relatório de funcionários está sem a coluna de CPF ou de nascimento.' }[r.motivo] || 'Não conseguimos conferir agora. Tente de novo.';
+        erro.textContent = { negado: 'Acesso não aprovado. O painel é só para quem tem o módulo da recepção.', bloqueado: 'Muitas tentativas. Espere 15 minutos.', colunas: 'O relatório de funcionários está sem a coluna de CPF, nascimento ou módulos.' }[r.motivo] || 'Não conseguimos conferir agora. Tente de novo.';
       } catch (e) { erro.textContent = 'Não conseguimos conferir agora. Tente de novo.'; }
       botao.disabled = false;
     } }, h('h1', {}, 'Entrar'), h('label', {}, 'Seu CPF', cpf), h('label', {}, 'Sua data de nascimento', nasc), botao, erro);
