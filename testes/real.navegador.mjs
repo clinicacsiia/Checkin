@@ -158,7 +158,10 @@ try {
   await page.fill('#f-celular', ''); await page.type('#f-celular', '71955554444');
   assert.equal(await page.inputValue('#f-celular'), '(71) 95555-4444');
   await page.selectOption('#f-zap', 'sim');
-  await page.getByRole('button', { name: 'Continuar' }).click();                       // e-mail é opcional para quem veio sem marcação
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  assert.match(await page.locator('#c-email .msg').innerText(), /obrigat/i, 'e-mail é obrigatório também sem marcação');
+  await page.fill('#f-email', 'maria@exemplo.com');
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await heading('Confirmar');
   const conf = await lerTexto();
   assert.match(conf, /MARIA DE TESTE/); assert.match(conf, /WhatsApp\s*\(71\) 95555-4444/); assert.match(conf, /fila de quem não tem marcação/);
@@ -175,7 +178,7 @@ try {
   await heading('Você está na fila');
   const p2 = await lerTexto();
   assert.match(p2, /Sua senha\s*7/); assert.match(p2, /Fila de quem não tem marcação/); assert.match(p2, /1 pessoa na sua frente/); assert.match(p2, /chamado pelo nome ou pela senha/);
-  assert.deepEqual(ultimoFila.contato, { celular: '71955554444', telefone: '', email: '', whatsapp: '71955554444' });
+  assert.deepEqual(ultimoFila.contato, { celular: '71955554444', telefone: '', email: 'maria@exemplo.com', whatsapp: '71955554444' });
   assert.equal(ultimoFila.nome, 'MARIA DE TESTE'); assert.equal(ultimoFila.motivo, 'exame');
   assert.ok(!('cpf' in ultimoFila) && !('nascimento' in ultimoFila), 'nada de CPF e nascimento na fila sem marcação');
   await page.getByRole('button', { name: 'Concluir' }).click();

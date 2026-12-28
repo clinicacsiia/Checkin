@@ -29,7 +29,7 @@ Com `checkin_fila = sim` a tela inicial passa a ter duas portas. Com `nao` (padr
 | **Tenho marcação para hoje** | identificação (CPF + nascimento) > [quem] > marcações > **contato** > conferir cadastro > confirmar > pronto | **Com marcação** |
 | **Vim sem marcação** | nome completo e o que precisa > **contato** > confirmar > pronto | **Sem marcação** |
 
-- **Contato (as duas portas):** celular, "esse celular tem WhatsApp?" (sim / outro número / não usa), telefone fixo e e-mail. Quem tem cadastro: celular, telefone e e-mail seguem para o Klingo como correção (regras 3 e 5 do `CLAUDE.md`; e-mail continua obrigatório). Quem veio sem marcação: e-mail só se tiver. **O WhatsApp não existe na API do Klingo**: fica só na fila, para a recepção e o webchat falarem com a pessoa.
+- **Contato (as duas portas):** celular, "esse celular tem WhatsApp?" (sim / outro número / não usa), telefone fixo e e-mail. Quem tem cadastro: celular, telefone e e-mail seguem para o Klingo como correção (regras 3 e 5 do `CLAUDE.md`; e-mail continua obrigatório). O e-mail é obrigatório em todas as portas. **O WhatsApp não existe na API do Klingo**: fica só na fila, para a recepção e o webchat falarem com a pessoa.
 - **A fila é a `fila_chegada` do "Minha vez"** (não é uma tabela nova): mesma senha do dia (um número só, sem prefixo), mesmo painel, mesmos avisos. A parte 3 do banco acrescenta `tipo` (`com_marcacao`/`sem_marcacao`), `whatsapp`, `motivo` (lista fechada) e `hora_marcada`. Linhas antigas valem como `sem_marcacao`.
 - **Ordem:** cada fila segue a **ordem de chegada** (igual ao `fila_chamar_proximo` de hoje). `fila_posicao` passa a contar só a fila do mesmo tipo.
 - **Quem decide a fila é o servidor:** a função confere no Klingo (`GET /vouchers`) se a marcação escolhida é mesmo de hoje; só assim entra na fila com marcação. Id inventado ou de outro dia = fila sem marcação. O nome vem do cadastro do Klingo, nunca da tela.
@@ -40,7 +40,7 @@ Com `checkin_fila = sim` a tela inicial passa a ter duas portas. Com `nao` (padr
 - **Limite:** `checkin_fila_max_dia` (padrão 300 entradas por dia, contando também as do check-in sem login do webchat).
 
 ### 2.2 "Não sou paciente", fotos e painel (chave `checkin_ficha`, nasce `nao`)
-- **Não sou paciente:** um formulário único (nome, CPF, nascimento, sexo, mãe, celular, WhatsApp, e-mail, endereço, o que precisa, convênio). Nada é lido nem gravado no Klingo. Com a fila ligada, a pessoa recebe senha na fila sem marcação.
+- **Não sou paciente:** um formulário único (nome, CPF, nascimento, sexo, mãe, celular, WhatsApp, e-mail, endereço, o que precisa, convênio). Nada é gravado no Klingo. Se CPF, nascimento e celular estiverem preenchidos e CPF + nascimento conferirem no Klingo, os campos vazios vêm preenchidos do cadastro (e, ao enviar, ficam na ficha temporária). Com a fila ligada, a pessoa recebe senha na fila sem marcação.
 - **Fotos:** documento principal (RG ou CNH, até 2, obrigatório), pedido médico (até 3) e carteirinha (até 2). Pedidas no check-in com marcação e, para exame/consulta ou marcação, também sem marcação e para quem não é paciente. Há as saídas "Não tenho pedido médico" e "É particular".
 - **Painel** (`/painel/`): login com CPF + data de nascimento do funcionário, conferidos no relatório #15662 do Klingo (função `checkin-painel`). Pegar (uma atendente por vez) → completar → copiar para o Klingo → Concluir.
 - **LGPD:** tabela e fotos privadas; concluiu, as fotos são apagadas; ficha concluída há mais de 1 dia ou com mais de 7 dias é apagada (a limpeza roda a cada novo envio).

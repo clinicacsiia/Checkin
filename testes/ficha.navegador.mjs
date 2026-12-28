@@ -19,6 +19,8 @@ let ficha = null;
 await page.route('**/functions/v1/checkin-klingo', (route) => {
   const c = JSON.parse(route.request().postData());
   if (c.acao === 'estado') return json(route, { ok: true, modo: 'sim', grava: 'direto', faz_checkin: 'sim', fila: 'sim', ficha: 'sim' });
+  if (c.acao === 'identificar') return json(route, c.nascimento === '1985-03-10' ? { ok: true, sessao: 'x'.repeat(64) } : { ok: false, motivo: 'nao_encontrado' });
+  if (c.acao === 'cadastro') return json(route, { ok: true, cadastro: { pessoais: { nome: 'OUTRO NOME', sexo: 'M', mae: 'MAE ACHADA' }, contato: { email: 'achado@exemplo.com', telefone: '' }, endereco: { cep: '40000000', uf: 'BA', endereco: 'RUA ACHADA' }, convenio: { operadora: 'OPERADORA ACHADA', matricula: '123' } } });
   if (c.acao === 'ficha') { ficha = c; return json(route, { ok: true, fila: { tipo: 'sem_marcacao', senha: 9, posicao: 1, a_frente: 0 } }); }
   return json(route, { ok: false });
 });
@@ -29,6 +31,18 @@ try {
   await page.getByRole('button', { name: /Não sou paciente/ }).click();
   await page.getByRole('button', { name: 'Continuar' }).click();
   assert.match(await page.locator('#c-cpf .msg').innerText(), /obrigat/i);
+  // cadastro que já existe no Klingo: CPF + nascimento + celular preenchem só o que está vazio
+  await page.locator('#f-nome').pressSequentially('Nome Digitado');
+  await page.locator('#f-cpf').pressSequentially('52998224725'); await page.locator('#f-nascimento').pressSequentially('10031985');
+  assert.equal(await page.inputValue('#f-mae'), '', 'sem o celular não procura');
+  await page.locator('#f-celular').pressSequentially('71900000000');
+  await page.getByText('Já temos um cadastro seu').waitFor();
+  assert.equal(await page.inputValue('#f-mae'), 'MAE ACHADA'); assert.equal(await page.inputValue('#f-cep'), '40000-000'); assert.equal(await page.inputValue('#f-nome'), 'Nome Digitado', 'não troca o digitado');
+  assert.equal(await page.inputValue('#f-convenio'), 'OPERADORA ACHADA'); assert.ok(await page.locator('#c-matricula').isVisible());
+  // trocou o nascimento (outra pessoa): o que foi preenchido sai
+  await page.fill('#f-nascimento', '');
+  assert.equal(await page.inputValue('#f-mae'), ''); assert.equal(await page.inputValue('#f-convenio'), ''); assert.equal(await page.inputValue('#f-nome'), 'Nome Digitado');
+  for (const id of ['nome', 'cpf', 'celular']) await page.fill('#f-' + id, '');
   for (const [id, v] of Object.entries({ nome: 'Pessoa de Teste', cpf: '52998224725', nascimento: '20051990', celular: '71900000000', email: 'teste@exemplo.com', cep: '40000000', endereco: 'Rua de Teste', numero: '1', bairro: 'Centro', cidade: 'Salvador' })) await page.locator('#f-' + id).pressSequentially(v);
   for (const [id, v] of Object.entries({ sexo: 'F', zap: 'sim', uf: 'BA', assunto: 'exame', usaConvenio: 'sim' })) await page.selectOption('#f-' + id, v);
   await page.fill('#f-convenio', 'operadora de teste');
