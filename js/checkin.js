@@ -15,7 +15,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261228e';
+  const VERSAO = '20261228g';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -71,7 +71,7 @@
     { id: 'contato', ic: '📱', titulo: 'Contato', campos: [
       { id: 'celular', rotulo: 'Celular', tipo: 'fone', obrigatorio: true },
       { id: 'telefone', rotulo: 'Telefone fixo', tipo: 'fone' },
-      { id: 'email', rotulo: 'E-mail', tipo: 'email', largo: true },
+      { id: 'email', rotulo: 'E-mail', tipo: 'email', largo: true, obrigatorio: true },
     ] },
     { id: 'endereco', ic: '🏠', titulo: 'Endereço', campos: [
       { id: 'cep', rotulo: 'CEP', tipo: 'cep' },
