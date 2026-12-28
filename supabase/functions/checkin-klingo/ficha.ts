@@ -1,6 +1,7 @@
 // Fichas para a recepção: "Não sou paciente" (acao ficha) e fotos de quem já é paciente (acao documentos). Sem Deno: banco e Storage entram por parâmetro.
 // FLUXOGRAMA: entrada (dados + fotos JPEG em base64) -> validação (formato, tamanho, assinatura de JPEG; limites no BANCO) -> lógica
 //   (cria a ficha, sobe as fotos no bucket privado, entra na fila; falhou o envio = descarta a ficha; apaga o que venceu) -> saída {ok, fila?}. Nada de dado de paciente em log ou erro.
+// Versão 1.1 — 28/12/2026 / Mudança: foto do documento principal (obrigatória em "não sou paciente").
 // Versão 1.0 — 28/12/2026 / Mudança: primeira versão.
 import { dataIso } from "./klingo-api.ts";
 import { type Contato, type Deps, entrarNaFila, type Fila, lerContato, type Resp } from "./checkin.ts";
@@ -8,7 +9,7 @@ import { type Contato, type Deps, entrarNaFila, type Fila, lerContato, type Resp
 export type Fotos = { subir(caminho: string, bytes: Uint8Array): Promise<boolean>; apagar(caminhos: string[]): Promise<boolean> };
 
 export const MAX_FOTO = 1_500_000;
-const LIMITE = { pedido: 3, carteirinha: 2 } as const;
+const LIMITE = { documento: 2, pedido: 3, carteirinha: 2 } as const;
 type Foto = { nome: string; bytes: Uint8Array };
 
 const txt = (v: unknown) => (v === null || v === undefined ? "" : String(v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim());
@@ -88,7 +89,7 @@ export async function gravarFicha(d: Deps, f: Fotos, tipo: "nao_paciente" | "pac
 
 export async function fichaNaoPaciente(c: Record<string, unknown>, d: Deps, f: Fotos): Promise<Resp> {
   const dados = lerDados(c.dados), fotos = lerFotos(c.fotos);
-  if (!dados || !fotos) return falha("formato", 400);
+  if (!dados || !fotos?.some((x) => x.nome.startsWith("documento-"))) return falha("formato", 400);   // cadastro novo exige o documento
   const op = obj((await d.rpc("checkin_opcoes", {})).data);
   if (op.ficha !== "sim") return falha("desligado");
   const contato: Contato = { celular: dados.celular, telefone: dados.telefone, email: dados.email, whatsapp: dados.whatsapp };

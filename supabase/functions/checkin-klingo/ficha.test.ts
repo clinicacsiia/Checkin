@@ -20,24 +20,24 @@ const dados = { nome: "Pessoa de Teste", cpf: "529.982.247-25", nascimento: "199
 let n = 0; const t = async (nome: string, f: () => Promise<void>) => { chamadas = []; subidas = []; apagadas = []; await f(); n++; console.log("PASS", nome); };
 
 await t("não paciente: ficha, fotos no bucket e senha", async () => {
-  const r = await tratar({ acao: "ficha", dados, fotos: { pedido: [jpg], carteirinha: [jpg, jpg] } }, d());
+  const r = await tratar({ acao: "ficha", dados, fotos: { documento: [jpg], pedido: [jpg], carteirinha: [jpg, jpg] } }, d());
   assert.equal(r.corpo.ok, true); assert.equal((r.corpo.fila as any).senha, 5);
-  assert.deepEqual(subidas, ["f1/pedido-1.jpg", "f1/carteirinha-1.jpg", "f1/carteirinha-2.jpg"]);
+  assert.deepEqual(subidas, ["f1/documento-1.jpg", "f1/pedido-1.jpg", "f1/carteirinha-1.jpg", "f1/carteirinha-2.jpg"]);
   assert.equal(chamadas.find((c) => c[0] === "checkin_ficha_criar")![1].p_dados.nome, "PESSOA DE TESTE");
 });
 await t("foto que não é JPEG, fotos demais ou dado faltando: recusa sem gravar", async () => {
-  for (const c of [{ dados, fotos: { pedido: [Buffer.from("<svg>".repeat(50)).toString("base64")] } }, { dados, fotos: { pedido: [jpg, jpg, jpg, jpg] } }, { dados: { ...dados, celular: "1" }, fotos: {} }]) {
+  for (const c of [{ dados, fotos: { pedido: [Buffer.from("<svg>".repeat(50)).toString("base64")] } }, { dados, fotos: { pedido: [jpg, jpg, jpg, jpg] } }, { dados: { ...dados, celular: "1" }, fotos: {} }, { dados, fotos: { pedido: [jpg] } }]) {
     assert.equal((await tratar({ acao: "ficha", ...c }, d())).status, 400);
   }
   assert.ok(!chamadas.length && !subidas.length);
 });
 await t("desligada no servidor: nada é gravado", async () => {
-  assert.equal((await tratar({ acao: "ficha", dados, fotos: {} }, d({ checkin_opcoes: { ficha: "nao" } }))).corpo.motivo, "desligado");
+  assert.equal((await tratar({ acao: "ficha", dados, fotos: { documento: [jpg] } }, d({ checkin_opcoes: { ficha: "nao" } }))).corpo.motivo, "desligado");
   assert.ok(!chamadas.some((c) => c[0] === "checkin_ficha_criar"));
 });
 await t("falha no envio de uma foto: apaga o que subiu e descarta a ficha", async () => {
-  const r = await tratar({ acao: "ficha", dados, fotos: { pedido: [jpg, jpg] } }, d({}, true));
-  assert.equal(r.corpo.ok, false); assert.deepEqual(apagadas, ["f1/pedido-1.jpg"]);
+  const r = await tratar({ acao: "ficha", dados, fotos: { documento: [jpg, jpg] } }, d({}, true));
+  assert.equal(r.corpo.ok, false); assert.deepEqual(apagadas, ["f1/documento-1.jpg"]);
   assert.ok(chamadas.some((c) => c[0] === "checkin_ficha_descartar"));
 });
 await t("paciente: a ficha leva só nome, contato, marcações e fotos (nada de CPF do Klingo)", async () => {
@@ -47,7 +47,7 @@ await t("paciente: a ficha leva só nome, contato, marcações e fotos (nada de 
   assert.equal(p.marcacoes, "7"); assert.ok(!JSON.stringify(p).includes("52998224725"));
 });
 await t("apaga as fichas vencidas antes de gravar", async () => {
-  await tratar({ acao: "ficha", dados, fotos: {} }, d({ checkin_ficha_vencidas: [{ id: "v1", arquivos: ["v1/pedido-1.jpg"] }] }));
+  await tratar({ acao: "ficha", dados, fotos: { documento: [jpg] } }, d({ checkin_ficha_vencidas: [{ id: "v1", arquivos: ["v1/pedido-1.jpg"] }] }));
   assert.deepEqual(apagadas, ["v1/pedido-1.jpg"]); assert.ok(chamadas.some((c) => c[0] === "checkin_ficha_apagar"));
 });
 console.log(n, "testes ok");

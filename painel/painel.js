@@ -113,7 +113,7 @@
         h('button', { type: 'button', class: 'pn-bt sec', 'aria-label': 'Copiar ' + rotulo, onclick: () => navigator.clipboard.writeText(inp.value).then(() => avisar(rotulo + ' copiado.'), () => avisar('Não deu para copiar.')) }, 'Copiar'));
     });
     const fotos = h('div', { class: 'pn-fotos' }, f.arquivos.map((c) => {
-      const nome = c.includes('pedido') ? 'Pedido médico' : 'Carteirinha', img = h('img', { alt: nome });
+      const nome = c.includes('/documento') ? 'Documento principal' : c.includes('/pedido') ? 'Pedido médico' : 'Carteirinha', img = h('img', { alt: nome });
       foto(f.id, c).then((u) => { img.src = u; img.addEventListener('click', () => window.open(u, '_blank', 'noopener,noreferrer')); }, () => { img.alt = nome + ' (não abriu)'; });
       return h('figure', {}, img, h('figcaption', {}, nome));
     }));

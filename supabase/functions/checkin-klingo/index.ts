@@ -1,4 +1,4 @@
-// FLUXOGRAMA: entrada (POST JSON da página do Checkin, ação identificar | marcacoes | cadastro | confirmar | fila_entrar) -> validação (origem permitida; corpo até 4 KB, ou 8 MB nas ações com foto; modo, limite por CPF e limite global conferidos pelo BANCO)
+// FLUXOGRAMA: entrada (POST JSON da página do Checkin, ação identificar | marcacoes | cadastro | confirmar | fila_entrar) -> validação (origem permitida; corpo até 4 KB, ou 12 MB nas ações com foto; modo, limite por CPF e limite global conferidos pelo BANCO)
 //   -> lógica (checkin.ts: identidade no Klingo, sessão de 15 min no banco, leitura do cadastro e das marcações de hoje só na memória) -> saída (JSON enxuto; nada de dado de paciente em log, erro ou banco)
 // Versão 1.0 — 04/12/2026 / Mudança: primeira versão (Fase 2, só leitura; não grava nada no Klingo).
 // Publicar com verify_jwt=false (a página não tem login do Supabase; quem protege é o token de sessão, conferido pelo banco).
@@ -24,7 +24,7 @@ Deno.serve(async (req: Request) => {
   const token = Deno.env.get("KLINGO_APP_TOKEN");
   if (!token) return json({ ok: false, motivo: "erro" }, 500, origem);
   const texto = await req.text().catch(() => "");
-  if (texto.length > 8_000_000) return json({ ok: false, motivo: "formato" }, 413, origem);
+  if (texto.length > 12_000_000) return json({ ok: false, motivo: "formato" }, 413, origem);
   let c: Record<string, unknown> = {};
   try { c = JSON.parse(texto); } catch { return json({ ok: false, motivo: "formato" }, 400, origem); }
   if (texto.length > 4096 && !["ficha", "documentos", "fila_entrar"].includes(String(c?.acao))) return json({ ok: false, motivo: "formato" }, 413, origem);   // só quem manda foto pode ser grande
