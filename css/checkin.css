@@ -121,7 +121,9 @@
 
 /* Fotos do pedido e da carteirinha */
 .ck-anexar { display: flex; align-items: center; justify-content: center; min-height: 50px; border: 2px dashed var(--csi-primary-strong); border-radius: 12px; color: var(--csi-primary-strong); font-weight: 700; cursor: pointer; margin-top: 6px; }
-.ck-card input[type=file]:focus-visible + *, .ck-card:focus-within .ck-anexar { outline: 3px solid var(--csi-primary); outline-offset: 2px; }
+.ck-card input[type=file]:focus-visible + * { outline: 3px solid var(--csi-primary); outline-offset: 2px; }
+.ck-anexos { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.ck-anexos .ck-anexar { flex: 1 1 180px; margin: 0; padding: 0 8px; }
 .ck-fotos { display: flex; flex-wrap: wrap; gap: 10px; }
 .ck-fotos figure { margin: 0; text-align: center; }
 .ck-fotos img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid var(--csi-border-strong); display: block; }

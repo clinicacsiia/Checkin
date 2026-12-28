@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início > identificação > marcações > conferir > corrigir > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Com a chave de fila ligada no servidor (estado().fila = 'sim') há DUAS PORTAS: "tenho marcação" (… > marcações > contato > conferir > …) e "vim sem marcação" (dados > contato > confirmar > pronto))
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 4.4 — 28/12/2026 / Mudança: fotos com dois botões, câmera e galeria (no Android a câmera não aparecia).
  * Versão 4.3 — 28/12/2026 / Mudança: e-mail obrigatório também para quem veio sem marcação.
  * Versão 4.2 — 28/12/2026 / Mudança: "não sou paciente" completa os campos vazios com o que o Klingo já tem (CPF + nascimento conferidos, com o celular preenchido).
  * Versão 4.1 — 28/12/2026 / Mudança: foto do documento principal (RG ou CNH), obrigatória no passo das fotos.
@@ -15,7 +16,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261228g';
+  const VERSAO = '20261228h';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -595,17 +596,19 @@
   }
   function blocoFotos(tipo) {
     const F = FOTOS[tipo], lista = E.fotos[tipo];
-    const inp = h('input', { type: 'file', accept: 'image/*', multiple: true, id: 'f-foto-' + tipo, class: 'sr-only', onchange: async (ev) => {
+    const receber = async (ev) => {
       E.erro = '';
       for (const a of [...ev.target.files].slice(0, F.max - lista.length)) {
         try { lista.push(await prepararFoto(a)); } catch (e) { E.erro = 'Não conseguimos abrir essa imagem. Tire a foto de novo.'; }
       }
       desenhar();
-    } });
+    };
+    // Dois caminhos separados: no Android o seletor comum abre só a galeria; `capture` abre a câmera direto.
+    const entrada = (id, mais, rotulo) => [h('input', { type: 'file', accept: 'image/*', id, class: 'sr-only', onchange: receber, ...mais }), h('label', { class: 'ck-anexar', for: id }, rotulo)];
     return cartao(F.ic, F.titulo, F.ajuda ? h('p', { class: 'ck-info' }, F.ajuda) : null,
       lista.length ? h('div', { class: 'ck-fotos' }, lista.map((u, i) => h('figure', {}, h('img', { src: u, alt: `${F.titulo}, foto ${i + 1}` }),
         h('button', { class: 'ck-link', type: 'button', 'aria-label': `Tirar ${F.titulo}, foto ${i + 1}`, onclick: () => { lista.splice(i, 1); desenhar(); } }, 'Tirar')))) : null,
-      lista.length < F.max ? h('label', { class: 'ck-anexar', for: 'f-foto-' + tipo }, lista.length ? '📷 Adicionar outra foto' : '📷 Tirar ou escolher foto') : null, inp);
+      lista.length < F.max ? h('div', { class: 'ck-anexos' }, entrada('f-cam-' + tipo, { capture: 'environment' }, lista.length ? '📷 Tirar outra foto' : '📷 Tirar foto'), entrada('f-foto-' + tipo, { multiple: true }, '🖼️ Escolher da galeria')) : null);
   }
   function telaFotos() {
     const marcar = (chave, texto) => h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', id: 'f-' + chave, checked: E[chave], onchange: (ev) => { E[chave] = ev.target.checked; desenhar(); } }), h('span', {}, texto));
