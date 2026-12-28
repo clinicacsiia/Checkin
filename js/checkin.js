@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início > identificação > marcações > conferir > corrigir > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Com a chave de fila ligada no servidor (estado().fila = 'sim') há DUAS PORTAS: "tenho marcação" (… > marcações > contato > conferir > …) e "vim sem marcação" (dados > contato > confirmar > pronto))
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 4.0 — 28/12/2026 / Mudança: "Não sou paciente" e foto do pedido médico e da carteirinha (só com a chave de ficha ligada no servidor).
  * Versão 3.0 — 21/12/2026 / Mudança: duas portas e duas filas, passo de contato com WhatsApp e senha na tela final (tudo só com a chave de fila ligada no servidor).
  * Versão 2.0 — 04/12/2026 / Mudança: etapa "Quem vai ser atendido?" (responsável + filhos), mensagens conforme o que está ligado no servidor e tela final sem "pronto" falso.
  * Versão 1.0 — 03/12/2026 / Mudança: primeira versão (protótipo visual).
@@ -11,7 +12,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261221a';
+  const VERSAO = '20261228a';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -91,21 +92,33 @@
   const exibir = (C, v) => (v ? (mostrar[C.tipo] ? mostrar[C.tipo](v) : v) : '');
 
   // ---------- estado ----------
-  const E = { etapa: 'inicio', tipo: null, contato: null, sessao: null, filhos: [], opcoes: { modo: 'nao', grava: 'nao', faz_checkin: 'nao', fila: 'nao' }, marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '' };
+  const E = { etapa: 'inicio', tipo: null, contato: null, sessao: null, filhos: [], opcoes: { modo: 'nao', grava: 'nao', faz_checkin: 'nao', fila: 'nao', ficha: 'nao' }, fotos: { pedido: [], carteirinha: [] }, semPedido: false, particular: false, marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '' };
   const raiz = document.getElementById('app');
 
   // Fila ligada no servidor = duas portas (tipo 'marcacao' ou 'sem'). Desligada = o check-in de sempre.
   // A decisão é TOMADA ao sair da tela inicial e não muda no meio do fluxo (a resposta do servidor pode chegar depois do primeiro toque).
   const filaOn = () => (E.etapa === 'inicio' ? E.opcoes.fila === 'sim' : E.usaFila === true);
-  const etapas = () => !filaOn() ? ['identificacao', 'marcacoes', 'conferir', 'confirmar', 'pronto']
-    : E.tipo === 'sem' ? ['dados', 'contato', 'confirmar', 'pronto'] : ['identificacao', 'marcacoes', 'contato', 'conferir', 'confirmar', 'pronto'];
-  const NOMES = { identificacao: 'Identificação', dados: 'Seus dados', quem: 'Quem vai ser atendido', marcacoes: 'Marcações de hoje', contato: 'Contato', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
+  // Ficha ligada = "Não sou paciente" e o passo das fotos (também decidido ao sair da tela inicial).
+  const fichaOn = () => (E.etapa === 'inicio' ? E.opcoes.ficha === 'sim' : E.usaFicha === true);
+  // Fotos: sempre no check-in com marcação; para quem veio sem marcação ou não é paciente, só para exame/consulta ou marcação.
+  const pedeFotos = () => fichaOn() && (E.tipo === 'novo' ? ['exame', 'marcar'].includes(E.novo?.assunto) : E.tipo === 'sem' && filaOn() ? ['exame', 'marcar'].includes(E.dados?.motivo) : true);
+  const temFotos = () => pedeFotos() && (!E.semPedido && E.fotos.pedido.length > 0 || !semCarteirinha() && E.fotos.carteirinha.length > 0);
+  const semCarteirinha = () => (E.tipo === 'novo' ? E.novo?.usaConvenio === 'particular' : E.particular);
+  const etapas = () => {
+    const base = E.tipo === 'novo' ? ['novo', 'confirmar', 'pronto'] : !filaOn() ? ['identificacao', 'marcacoes', 'conferir', 'confirmar', 'pronto']
+      : E.tipo === 'sem' ? ['dados', 'contato', 'confirmar', 'pronto'] : ['identificacao', 'marcacoes', 'contato', 'conferir', 'confirmar', 'pronto'];
+    if (pedeFotos()) base.splice(base.indexOf('confirmar'), 0, 'fotos');
+    return base;
+  };
+  const antesDeConfirmar = () => (pedeFotos() ? 'fotos' : E.tipo === 'novo' ? 'novo' : E.tipo === 'sem' && filaOn() ? 'contato' : 'conferir');
+  const seguirParaConfirmar = () => ir(pedeFotos() ? 'fotos' : 'confirmar');
+  const NOMES = { novo: 'Seu cadastro', fotos: 'Fotos', identificacao: 'Identificação', dados: 'Seus dados', quem: 'Quem vai ser atendido', marcacoes: 'Marcações de hoje', contato: 'Contato', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
   const ASSUNTOS = [['exame', 'Fazer um exame ou consulta (sem marcação)'], ['marcar', 'Marcar um exame ou consulta'], ['resultado', 'Buscar resultado ou laudo'], ['outro', 'Outro assunto']];
   const assuntoTxt = (cod) => (ASSUNTOS.find((a) => a[0] === cod) || [0, ''])[1];
   const NOME_FILA = { com_marcacao: 'Fila de quem tem marcação', sem_marcacao: 'Fila de quem não tem marcação' };
   const valorForm = (id, padrao) => (E.form && id in E.form ? E.form[id] : padrao);
 
-  function ir(etapa) { if (E.etapa === 'inicio' && etapa !== 'inicio') E.usaFila = E.opcoes.fila === 'sim'; E.etapa = etapa; E.erro = ''; desenhar(); }
+  function ir(etapa) { if (E.etapa === 'inicio' && etapa !== 'inicio') { E.usaFila = E.opcoes.fila === 'sim'; E.usaFicha = E.opcoes.ficha === 'sim'; } E.etapa = etapa; E.erro = ''; desenhar(); }
 
   // Campos obrigatórios ainda vazios: [{G, C}]
   function faltando() {
@@ -175,8 +188,8 @@
   function desenhar() {
     if (E.fim3d) { E.fim3d(); E.fim3d = null; }
     const corpo = h('main', { class: 'ck-corpo', id: 'corpo' });
-    const telas = { inicio: telaInicio, identificacao: telaIdentificacao, dados: telaDados, quem: telaQuem, marcacoes: telaMarcacoes, contato: telaContato, conferir: telaConferir, corrigir: telaCorrigir,
-      confirmar: E.tipo === 'sem' && filaOn() ? telaConfirmarSem : telaConfirmar, pronto: E.tipo === 'sem' && filaOn() ? telaProntoSem : telaPronto };
+    const telas = { inicio: telaInicio, identificacao: telaIdentificacao, dados: telaDados, quem: telaQuem, marcacoes: telaMarcacoes, contato: telaContato, novo: telaNovo, fotos: telaFotos, conferir: telaConferir, corrigir: telaCorrigir,
+      confirmar: E.tipo === 'novo' ? telaConfirmarNovo : E.tipo === 'sem' && filaOn() ? telaConfirmarSem : telaConfirmar, pronto: E.tipo === 'novo' || (E.tipo === 'sem' && filaOn()) ? telaProntoSem : telaPronto };
     const { conteudo, botoes } = telas[E.etapa]();
     corpo.append(...conteudo.filter(Boolean));
     raiz.replaceChildren(...[progresso(), corpo, botoes].filter(Boolean));
@@ -201,13 +214,14 @@
         h('div', { class: 'ck-marca' }, h('img', { src: 'img/marca/logo-desenvoar.jpg', alt: 'Desenvoar - Núcleo Pediátrico', width: 640, height: 433 }),
           h('p', {}, 'Pediatria: atendimento do ', h('b', {}, 'Núcleo Pediátrico Desenvoar'), ', dentro da CSI.')),
         h('p', { class: 'ck-info' }, 'Seus dados são usados só para o seu atendimento na CSI e não ficam guardados neste aparelho.'))],
-      botoes: rodape(h('button', { class: 'ck-bt', type: 'button', onclick: () => ir('identificacao') }, 'Começar')),
+      botoes: rodape(fichaOn() ? h('button', { class: 'ck-bt sec', type: 'button', onclick: irNovo }, 'Não sou paciente') : null,
+        h('button', { class: 'ck-bt', type: 'button', onclick: () => { E.tipo = null; ir('identificacao'); } }, 'Começar')),
     };
   }
 
   // Duas portas: quem tem marcação (identifica no Klingo) e quem veio sem marcação (só nome, assunto e contato).
   function telaInicioFila() {
-    const porta = (tipo, ic, titulo, texto) => h('button', { class: 'ck-op grande', type: 'button', onclick: () => { E.tipo = tipo; ir(tipo === 'marcacao' ? 'identificacao' : 'dados'); } },
+    const porta = (tipo, ic, titulo, texto) => h('button', { class: 'ck-op grande', type: 'button', onclick: () => { if (tipo === 'novo') return irNovo(); E.tipo = tipo; ir(tipo === 'marcacao' ? 'identificacao' : 'dados'); } },
       h('span', { class: 'ic', 'aria-hidden': 'true' }, ic), h('span', { class: 'tx' }, h('b', {}, titulo), h('small', {}, texto)));
     return {
       conteudo: [h('div', { class: 'ck-hero' },
@@ -216,7 +230,8 @@
         h('p', { class: 'sub' }, 'Avise que você chegou, entre na fila e deixe seu contato. Leva menos de 2 minutos.')),
         h('div', { class: 'ck-lista', role: 'group', 'aria-label': 'Como você veio' },
           porta('marcacao', '🎫', 'Tenho marcação para hoje', 'Informo meu CPF e minha data de nascimento. Entro na fila de quem tem marcação.'),
-          porta('sem', '🙋', 'Vim sem marcação', 'Informo meu nome e o que preciso. Entro na fila de quem não tem marcação.')),
+          porta('sem', '🙋', 'Vim sem marcação', 'Informo meu nome e o que preciso. Entro na fila de quem não tem marcação.'),
+          fichaOn() ? porta('novo', '🆕', 'Não sou paciente', 'Primeira vez na clínica. Deixo meus dados para a recepção fazer o cadastro.') : null),
         h('div', { class: 'ck-hero' }, h('div', { class: 'ck-marca' }, h('img', { src: 'img/marca/logo-desenvoar.jpg', alt: 'Desenvoar - Núcleo Pediátrico', width: 640, height: 433 }),
           h('p', {}, 'Pediatria: atendimento do ', h('b', {}, 'Núcleo Pediátrico Desenvoar'), ', dentro da CSI.'))),
         h('p', { class: 'ck-info' }, 'Seus dados são usados só para o seu atendimento na CSI e não ficam guardados neste aparelho.')],
@@ -255,7 +270,7 @@
     return {
       conteudo: [cena('identificacao', 'Desenho de um documento e de um celular'), h('h1', {}, 'Quem está chegando?'),
         h('p', { class: 'sub' }, 'Digite o CPF e a data de nascimento de quem vai ser atendido.'),
-        form],
+        form, fichaOn() ? h('button', { class: 'ck-link', type: 'button', onclick: irNovo }, 'Não sou paciente') : null],
       botoes: rodape(
         h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('inicio') }, 'Voltar'),
         h('button', { class: 'ck-bt', type: 'button', disabled: E.ocupado, onclick: () => identificar(form) }, E.ocupado ? 'Conferindo…' : 'Continuar')),
@@ -293,6 +308,7 @@
     E.marcacoes = marc.filter((m) => m.status === 'agendado');
     E.escolhidas = new Set(E.marcacoes.map((m) => m.id));
     E.original = cad; E.atual = JSON.parse(JSON.stringify(cad)); E.aceite = false;
+    E.fotos = { pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false; E.fotosEnviadas = false; E.fotosFalharam = false;   // fotos são de UMA pessoa
     E.ocupado = false;
     ir('marcacoes');
   }
@@ -368,7 +384,7 @@
         f.length ? h('p', { class: 'ck-aviso', role: 'alert' }, `Para continuar, falta preencher: ${nomes}. Toque em Corrigir no quadro correspondente.` + (soRecepcao ? ' O que você não puder alterar aqui, peça na recepção.' : '')) : null,
         n ? h('p', { class: 'ck-info' }, `${n} ${n === 1 ? 'alteração' : 'alterações'} para enviar.`) : null],
       botoes: rodape(filaOn() ? h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('contato') }, 'Voltar') : null,
-        h('button', { class: 'ck-bt', type: 'button', disabled: f.length > 0, onclick: () => { if (!faltando().length) ir('confirmar'); } }, n ? 'Revisar e confirmar' : 'Está tudo certo')),
+        h('button', { class: 'ck-bt', type: 'button', disabled: f.length > 0, onclick: () => { if (!faltando().length) seguirParaConfirmar(); } }, n ? 'Revisar e confirmar' : 'Está tudo certo')),
     };
   }
 
@@ -416,7 +432,7 @@
     E.contato = { celular: dig(lido.celular), telefone: dig(lido.telefone), email: lido.email.toLowerCase(), zap: lido.zap, outroZap: lido.zap === 'outro' ? dig(lido.outroZap) : '' };
     if (E.atual) Object.assign(E.atual.contato, { celular: E.contato.celular, telefone: E.contato.telefone, email: E.contato.email });   // vira correção do cadastro no Klingo (se mudou)
     E.form = null; E.errosForm = null;
-    ir(E.tipo === 'sem' ? 'confirmar' : 'conferir');
+    if (E.tipo === 'sem') seguirParaConfirmar(); else ir('conferir');
   }
 
   // ---------- porta "vim sem marcação": nome e o que precisa (nada é lido do Klingo) ----------
@@ -442,6 +458,131 @@
     E.dados = { nome: lido.nome.replace(/\s+/g, ' ').toUpperCase(), motivo: lido.motivo };
     E.form = null; E.errosForm = null; iniciarContato(); ir('contato');
   }
+
+  // ---------- "Não sou paciente": tudo o que a recepção precisa para fazer o cadastro (nada é lido do Klingo) ----------
+  function irNovo() { E.tipo = 'novo'; E.erro = ''; E.form = null; E.errosForm = null; ir('novo'); }
+  const CAMPOS_NOVO = [
+    { id: 'nome', rotulo: 'Nome completo', largo: true, max: 120, autocomplete: 'name', obrigatorio: true },
+    { id: 'cpf', rotulo: 'CPF', tipo: 'cpf', obrigatorio: true },
+    { id: 'nascimento', rotulo: 'Data de nascimento', tipo: 'data', obrigatorio: true },
+    { id: 'sexo', rotulo: 'Sexo', opcoes: [['F', 'Feminino'], ['M', 'Masculino']], obrigatorio: true },
+    { id: 'mae', rotulo: 'Nome da mãe', largo: true, max: 120 },
+    { id: 'celular', rotulo: 'Celular', tipo: 'fone', autocomplete: 'tel', obrigatorio: true },
+    { id: 'zap', rotulo: 'Esse celular tem WhatsApp?', opcoes: [['sim', 'Sim'], ['nao', 'Não']], obrigatorio: true },
+    { id: 'telefone', rotulo: 'Outro telefone (se tiver)', tipo: 'fone' },
+    { id: 'email', rotulo: 'E-mail', tipo: 'email', largo: true, autocomplete: 'email', obrigatorio: true },
+    { id: 'cep', rotulo: 'CEP', tipo: 'cep', autocomplete: 'postal-code', obrigatorio: true },
+    { id: 'uf', rotulo: 'UF', opcoes: UFS.map((u) => [u, u]), obrigatorio: true },
+    { id: 'endereco', rotulo: 'Endereço (rua, avenida…)', largo: true, max: 120, obrigatorio: true },
+    { id: 'numero', rotulo: 'Número', max: 10, obrigatorio: true },
+    { id: 'complemento', rotulo: 'Complemento', max: 60 },
+    { id: 'bairro', rotulo: 'Bairro', max: 60, obrigatorio: true },
+    { id: 'cidade', rotulo: 'Cidade', max: 60, obrigatorio: true },
+    { id: 'assunto', rotulo: 'O que você precisa?', opcoes: ASSUNTOS, largo: true, obrigatorio: true },
+    { id: 'usaConvenio', rotulo: 'Vai usar convênio?', opcoes: [['sim', 'Sim, tenho convênio'], ['particular', 'Não, é particular']], largo: true, obrigatorio: true },
+    { id: 'convenio', rotulo: 'Nome do convênio', largo: true, max: 60, soConvenio: true, obrigatorio: true },
+    { id: 'matricula', rotulo: 'Número da carteirinha', max: 30, soConvenio: true },
+    { id: 'validade', rotulo: 'Validade da carteirinha', tipo: 'data', soConvenio: true },
+  ];
+  function telaNovo() {
+    const er = E.errosForm || {}, d = E.novo || {};
+    const bruto = (C) => valorForm(C.id, C.id === 'zap' ? (d.zap || '') : C.tipo === 'data' ? dataBr(d[C.id]) : mostrar[C.tipo] ? mostrar[C.tipo](d[C.id] || '') : C.id === 'convenio' && d.usaConvenio === 'particular' ? '' : d[C.id] || '');
+    const usa = valorForm('usaConvenio', d.usaConvenio || '');
+    const campos = CAMPOS_NOVO.map((C) => {
+      const el = C.opcoes
+        ? campoSelect({ id: C.id, rotulo: C.rotulo, largo: C.largo, opcoes: C.opcoes, valor: bruto(C), erro: er[C.id],
+          aoMudar: C.id === 'usaConvenio' ? (v) => CAMPOS_NOVO.filter((x) => x.soConvenio).forEach((x) => { raiz.querySelector('#c-' + x.id).hidden = v !== 'sim'; }) : null })
+        : campoTexto({ id: C.id, rotulo: C.rotulo, largo: C.largo, max: C.max, autocomplete: C.autocomplete, valor: bruto(C), erro: er[C.id], type: C.tipo === 'email' ? 'email' : 'text',
+          mascara: ['cpf', 'data', 'fone', 'cep'].includes(C.tipo) ? C.tipo : null, inputmode: { cpf: 'numeric', data: 'numeric', cep: 'numeric', fone: 'tel', email: 'email' }[C.tipo] });
+      if (C.soConvenio) el.hidden = usa !== 'sim';
+      return el;
+    });
+    const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarNovo(form); } }, h('div', { class: 'ck-grade' }, campos));
+    return {
+      conteudo: [h('h1', {}, 'Primeira vez na clínica'), h('p', { class: 'sub' }, 'Preencha seus dados. A recepção usa para fazer o seu cadastro e falar com você.'), form],
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Voltar'), h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarNovo(form) }, 'Continuar')),
+    };
+  }
+  function salvarNovo(form) {
+    const lido = {}, erros = {};
+    for (const C of CAMPOS_NOVO) lido[C.id] = String(form.elements[C.id].value || '').trim();
+    for (const C of CAMPOS_NOVO) {
+      if (C.soConvenio && lido.usaConvenio !== 'sim') continue;
+      const v = lido[C.id];
+      const e = !v ? (C.obrigatorio ? (C.opcoes ? 'Escolha uma opção.' : 'Campo obrigatório.') : '')
+        : C.id === 'nome' ? (v.split(/\s+/).filter((x) => x.length > 1).length < 2 ? 'Digite nome e sobrenome.' : '')
+        : C.tipo === 'cpf' ? (ehCpf(v) ? '' : 'Confira o CPF.')
+        : C.tipo === 'data' && C.id === 'nascimento' ? (dataIso(v) && dataIso(v) <= hojeIso() ? '' : 'Data assim: 20/05/1990.')
+        : validar({ id: C.id, tipo: C.tipo }, v);
+      if (e) erros[C.id] = e;
+    }
+    if (Object.keys(erros).length) { E.form = lido; E.errosForm = erros; desenhar(); const p = raiz.querySelector('[aria-invalid="true"]'); if (p) p.focus(); return; }
+    const d = {};
+    for (const C of CAMPOS_NOVO) d[C.id] = ['cpf', 'fone', 'cep'].includes(C.tipo) ? dig(lido[C.id]) : C.tipo === 'data' ? dataIso(lido[C.id]) : C.tipo === 'email' ? lido[C.id].toLowerCase() : C.opcoes ? lido[C.id] : lido[C.id].toUpperCase();
+    if (d.usaConvenio !== 'sim') Object.assign(d, { convenio: 'PARTICULAR', matricula: '', validade: '' });
+    d.whatsapp = d.zap === 'sim' ? d.celular : '';
+    E.novo = d; E.form = null; E.errosForm = null; seguirParaConfirmar();
+  }
+  function telaConfirmarNovo() {
+    const d = E.novo;
+    const lin = (C) => { const v = d[C.id]; if (!v || ['zap', 'usaConvenio'].includes(C.id)) return null;
+      return h('tr', {}, h('td', {}, C.rotulo), h('td', {}, h('b', {}, C.id === 'assunto' ? assuntoTxt(v) : C.tipo ? (mostrar[C.tipo] ? mostrar[C.tipo](v) : v) : v))); };
+    const aceite = h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', checked: E.aceite, onchange: (ev) => { E.aceite = ev.target.checked; desenhar(); } }),
+      h('span', {}, 'Confirmo que os dados estão corretos e autorizo a CSI a usá-los, com as fotos, para o meu cadastro e atendimento.'));
+    return {
+      conteudo: [h('h1', {}, 'Confirmar'), h('p', { class: 'sub' }, 'Confira o resumo antes de enviar.'),
+        cartao('🙋', 'Seus dados', h('table', { class: 'ck-dados' }, h('tbody', {}, CAMPOS_NOVO.map(lin)))), temFotos() ? cartaoFotos() : null, aceite, erroEl()],
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir(antesDeConfirmar()) }, 'Voltar'),
+        h('button', { class: 'ck-bt verde', type: 'button', disabled: !E.aceite || E.ocupado, onclick: confirmar }, E.ocupado ? 'Enviando…' : 'Enviar para a recepção')),
+    };
+  }
+
+  // ---------- fotos do pedido médico e da carteirinha (reduzidas no aparelho antes de enviar; ficam só na memória) ----------
+  const FOTOS = { pedido: { titulo: 'Pedido médico', ic: '📄', max: 3 }, carteirinha: { titulo: 'Carteirinha do convênio', ic: '💳', max: 2, ajuda: 'Frente e, se tiver dados, o verso.' } };
+  const fotosParaApi = () => ({ pedido: E.semPedido ? [] : E.fotos.pedido.map((u) => u.split(',')[1]), carteirinha: semCarteirinha() ? [] : E.fotos.carteirinha.map((u) => u.split(',')[1]) });
+  async function prepararFoto(arquivo) {
+    const img = new Image(), url = URL.createObjectURL(arquivo);
+    try {
+      await new Promise((ok, falha) => { img.onload = ok; img.onerror = falha; img.src = url; });
+      let lado = 1600, saida = '';
+      do {
+        const f = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight)), cv = h('canvas', {});
+        cv.width = Math.max(1, Math.round(img.naturalWidth * f)); cv.height = Math.max(1, Math.round(img.naturalHeight * f));
+        const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+        saida = cv.toDataURL('image/jpeg', 0.75); lado = Math.round(lado * 0.75);
+      } while (saida.length > 1600000 && lado > 500);
+      return saida;
+    } finally { URL.revokeObjectURL(url); }
+  }
+  function blocoFotos(tipo) {
+    const F = FOTOS[tipo], lista = E.fotos[tipo];
+    const inp = h('input', { type: 'file', accept: 'image/*', multiple: true, id: 'f-foto-' + tipo, class: 'sr-only', onchange: async (ev) => {
+      E.erro = '';
+      for (const a of [...ev.target.files].slice(0, F.max - lista.length)) {
+        try { lista.push(await prepararFoto(a)); } catch (e) { E.erro = 'Não conseguimos abrir essa imagem. Tire a foto de novo.'; }
+      }
+      desenhar();
+    } });
+    return cartao(F.ic, F.titulo, F.ajuda ? h('p', { class: 'ck-info' }, F.ajuda) : null,
+      lista.length ? h('div', { class: 'ck-fotos' }, lista.map((u, i) => h('figure', {}, h('img', { src: u, alt: `${F.titulo}, foto ${i + 1}` }),
+        h('button', { class: 'ck-link', type: 'button', 'aria-label': `Tirar ${F.titulo}, foto ${i + 1}`, onclick: () => { lista.splice(i, 1); desenhar(); } }, 'Tirar')))) : null,
+      lista.length < F.max ? h('label', { class: 'ck-anexar', for: 'f-foto-' + tipo }, lista.length ? '📷 Adicionar outra foto' : '📷 Tirar ou escolher foto') : null, inp);
+  }
+  function telaFotos() {
+    const marcar = (chave, texto) => h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', id: 'f-' + chave, checked: E[chave], onchange: (ev) => { E[chave] = ev.target.checked; desenhar(); } }), h('span', {}, texto));
+    const okPedido = E.semPedido || E.fotos.pedido.length > 0, okCart = semCarteirinha() || E.fotos.carteirinha.length > 0;
+    const voltar = E.tipo === 'novo' ? 'novo' : E.tipo === 'sem' && filaOn() ? 'contato' : 'conferir';
+    return {
+      conteudo: [h('h1', {}, 'Fotos do pedido e da carteirinha'), h('p', { class: 'sub' }, 'Fotografe o papel inteiro, com boa luz, para a recepção conseguir ler.'),
+        E.semPedido ? null : blocoFotos('pedido'), marcar('semPedido', 'Não tenho pedido médico'),
+        semCarteirinha() ? null : blocoFotos('carteirinha'), E.tipo === 'novo' ? null : marcar('particular', 'É particular (sem carteirinha)'),
+        erroEl()],
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir(voltar) }, 'Voltar'),
+        h('button', { class: 'ck-bt', type: 'button', disabled: !(okPedido && okCart), onclick: () => { E.aceite = false; ir('confirmar'); } }, 'Continuar')),
+    };
+  }
+  const cartaoFotos = () => { const a = E.semPedido ? 0 : E.fotos.pedido.length, b = semCarteirinha() ? 0 : E.fotos.carteirinha.length;
+    return cartao('📷', 'Fotos', h('p', { class: 'ck-info' }, `Pedido médico: ${a || 'não enviado'} · Carteirinha: ${b || 'não enviada'}`)); };
 
   function validar(C, v) {
     if (C.so_leitura) return '';
@@ -513,7 +654,7 @@
         cartao('📱', 'Como falamos com você', tabelaContato()),
         cartao('🚶', 'Fila', h('p', { class: 'ck-info' }, 'Você vai entrar na fila de quem não tem marcação. A recepção chama por ordem de chegada.')),
         aceite, erroEl()],
-      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('contato') }, 'Voltar'),
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir(antesDeConfirmar()) }, 'Voltar'),
         h('button', { class: 'ck-bt verde', type: 'button', disabled: !E.aceite || E.ocupado, onclick: confirmar }, E.ocupado ? 'Enviando…' : 'Entrar na fila')),
     };
   }
@@ -535,8 +676,8 @@
     const fila = filaOn() ? [cartao('📱', 'Como falamos com você', tabelaContato()),
       cartao('🚶', 'Fila', h('p', { class: 'ck-info' }, E.escolhidas.size ? 'Você vai entrar na fila de quem tem marcação.' : 'Você não escolheu marcação: vai entrar na fila de quem não tem marcação.'))] : [];
     return {
-      conteudo: [cena('confirmar', 'Desenho de um cartão antigo e um cartão novo, com uma seta entre eles'), h('h1', {}, 'Confirmar'), h('p', { class: 'sub' }, 'Confira o resumo antes de enviar.'), resumo, marc, ...fila, aceite, erroEl()],
-      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('conferir') }, 'Voltar'),
+      conteudo: [cena('confirmar', 'Desenho de um cartão antigo e um cartão novo, com uma seta entre eles'), h('h1', {}, 'Confirmar'), h('p', { class: 'sub' }, 'Confira o resumo antes de enviar.'), resumo, marc, temFotos() ? cartaoFotos() : null, ...fila, aceite, erroEl()],
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir(antesDeConfirmar()) }, 'Voltar'),
         h('button', { class: 'ck-bt verde', type: 'button', disabled: !E.aceite || E.ocupado, onclick: confirmar }, E.ocupado ? 'Enviando…' : 'Confirmar check-in')),
     };
   }
@@ -545,8 +686,17 @@
     if (E.ocupado || !E.aceite) return;
     E.ocupado = true; desenhar();
     try {
-      if (E.tipo === 'sem' && filaOn()) {
-        const r = await API.entrarSemMarcacao({ nome: E.dados.nome, motivo: E.dados.motivo, contato: contatoParaApi() });
+      if (E.tipo === 'novo') {
+        const { usaConvenio, ...dados } = E.novo;
+        const r = await API.enviarFicha({ dados, fotos: pedeFotos() ? fotosParaApi() : {} });
+        if (!r.ok) {
+          E.ocupado = false;
+          E.erro = { desligado: 'O envio pelo celular ainda não está disponível. Procure a recepção.', bloqueado: 'Muitos envios agora. Procure a recepção.', formato: 'Confira os dados. Se continuar, procure a recepção.' }[r.motivo] || 'Não conseguimos enviar. Tente de novo ou procure a recepção.';
+          return desenhar();
+        }
+        E.resultado = { gravados: [], pendentes: [], checkin: [], fila: r.fila };
+      } else if (E.tipo === 'sem' && filaOn()) {
+        const r = await API.entrarSemMarcacao({ nome: E.dados.nome, motivo: E.dados.motivo, contato: contatoParaApi(), fotos: temFotos() ? fotosParaApi() : undefined });
         if (!r.ok) {
           E.ocupado = false;
           E.erro = { desligado: 'A fila pelo celular ainda não está disponível. Procure a recepção.', bloqueado: 'Muitos check-ins agora. Procure a recepção.' }[r.motivo] || 'Não conseguimos entrar na fila. Tente de novo ou procure a recepção.';
@@ -554,6 +704,9 @@
         }
         E.resultado = { gravados: [], pendentes: [], checkin: [], fila: r.fila };
       } else {
+        // As fotos vão ANTES do confirmar (a sessão ainda está aberta). Falha nas fotos não trava o check-in: a tela avisa para mostrar na recepção.
+        const fotosFalharam = temFotos() && !E.fotosEnviadas && !(await API.enviarDocumentos(E.sessao, { marcacoes: [...E.escolhidas], contato: contatoParaApi(), fotos: fotosParaApi() })).ok;
+        E.fotosFalharam = fotosFalharam; E.fotosEnviadas = temFotos() && !fotosFalharam;   // tentar de novo não duplica a ficha
         E.resultado = await API.confirmar(E.sessao, { alteracoes: alteracoes(), marcacoes: [...E.escolhidas], manter: E.filhos.length > 0, contato: contatoParaApi() });
       }
       E.ocupado = false; ir('pronto');
@@ -577,8 +730,8 @@
       conteudo: [cena('pronto', 'Desenho de um selo verde de confirmação com confete'),
         h('div', { class: 'ck-status ' + (f ? 'ok' : 'pre'), role: 'status' },
           f && window.CSI_CENAS ? null : h('div', { class: 'grande', 'aria-hidden': 'true' }, f ? '✅' : '⚠️'),
-          h('h1', {}, f ? 'Você está na fila' : 'Procure a recepção'),
-          h('p', {}, f ? 'Aguarde: você será chamado pelo nome ou pela senha.' : 'Não conseguimos colocar você na fila. Diga na recepção que você chegou.')),
+          h('h1', {}, f ? 'Você está na fila' : E.tipo === 'novo' ? 'Dados enviados' : 'Procure a recepção'),
+          h('p', {}, f ? 'Aguarde: você será chamado pelo nome ou pela senha.' : E.tipo === 'novo' ? 'A recepção já recebeu seus dados. Diga na recepção que você chegou.' : 'Não conseguimos colocar você na fila. Diga na recepção que você chegou.')),
         f ? cartaoSenha(f) : null],
       botoes: rodape(h('button', { class: 'ck-bt', type: 'button', onclick: recomecar }, 'Concluir')),
     };
@@ -609,6 +762,7 @@
           ...E.marcacoes.filter((m) => okCheckin.includes(m.id)).map((m) => h('p', { class: 'ck-info' }, h('span', { class: 'ck-num' }, String(m.id)), ` · ${m.hora} · ${m.procedimento} `, h('span', { class: 'ck-badge ok' }, 'chegada registrada')))) : null,
         r.gravados.length ? h('p', { class: 'ck-info' }, '✓ Atualizado no cadastro: ' + r.gravados.map(nomeCampo).join(', ') + '.') : null,
         r.pendentes.length ? h('p', { class: 'ck-aviso' }, 'A recepção vai conferir com você: ' + r.pendentes.map(nomeCampo).join(', ') + '.') : null,
+        E.fotosFalharam ? h('p', { class: 'ck-aviso' }, 'Não conseguimos enviar as fotos. Mostre o pedido médico e a carteirinha na recepção.') : null,
         semFila ? h('p', { class: 'ck-aviso' }, 'Não conseguimos colocar você na fila. Diga na recepção que você chegou.') : null,
         falhou.length ? h('p', { class: 'ck-aviso' }, (r.checkin_desligado ? 'Diga na recepção o número da marcação: ' : 'Não conseguimos registrar a chegada. Diga na recepção o número da marcação: ') + falhou.join(', ') + '.') : null],
       botoes: rodape(
@@ -618,7 +772,7 @@
   }
 
   function recomecar() {
-    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, dados: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null });
+    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, dados: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false });
     desenhar();
   }
 

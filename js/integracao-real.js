@@ -1,6 +1,7 @@
 /*
  * FLUXOGRAMA: entrada (chamadas de js/checkin.js) -> validação (nenhuma: quem valida é a Edge Function) -> lógica (POST na Edge Function checkin-klingo; o navegador
  *   NUNCA fala com o Klingo nem guarda o token dele) -> saída (respostas {ok, ...} descritas em cada função abaixo).
+ * Versão 4.0 — 28/12/2026 / Mudança: enviarFicha ("não sou paciente") e enviarDocumentos (fotos).
  * Versão 3.0 — 21/12/2026 / Mudança: duas filas (estado().fila, entrarSemMarcacao, confirmar com contato e fila).
  * Versão 2.0 — 04/12/2026 / Mudança: filhos (filhos, escolher), estado() do servidor e confirmar() com gravação e check-in reais (o servidor decide pelas chaves checkin_*).
  * Versão 1.0 — 04/12/2026 / Mudança: primeira versão (Fase 2: LEITURA real).
@@ -30,7 +31,7 @@
 
     /** O que está ligado no servidor: {modo: nao|teste|sim, grava: nao|direto, faz_checkin: nao|sim, fila: nao|sim}. Falha = tudo desligado. */
     async estado() {
-      try { const j = await chamar({ acao: 'estado' }); return j.ok ? { modo: j.modo, grava: j.grava, faz_checkin: j.faz_checkin, fila: j.fila === 'sim' ? 'sim' : 'nao' } : { modo: 'nao', grava: 'nao', faz_checkin: 'nao', fila: 'nao' }; }
+      try { const j = await chamar({ acao: 'estado' }); return j.ok ? { modo: j.modo, grava: j.grava, faz_checkin: j.faz_checkin, fila: j.fila === 'sim' ? 'sim' : 'nao', ficha: j.ficha === 'sim' ? 'sim' : 'nao' } : { modo: 'nao', grava: 'nao', faz_checkin: 'nao', fila: 'nao' }; }
       catch (e) { return { modo: 'nao', grava: 'nao', faz_checkin: 'nao', fila: 'nao' }; }
     },
 
@@ -64,9 +65,19 @@
      * "Vim sem marcação": nome completo, assunto (exame | marcar | resultado | outro) e contato. Não identifica no Klingo e não lê nada dele.
      * -> {ok: true, fila: Fila} | {ok: false, motivo: 'desligado' | 'bloqueado' | 'formato' | 'erro'}
      */
-    async entrarSemMarcacao({ nome, motivo, contato }) {
-      try { const j = await chamar({ acao: 'fila_entrar', nome, motivo, contato }); return j.ok ? { ok: true, fila: converteFila(j.fila) } : { ok: false, motivo: ['desligado', 'bloqueado', 'formato'].includes(j.motivo) ? j.motivo : 'erro' }; }
+    async entrarSemMarcacao({ nome, motivo, contato, fotos }) {
+      try { const j = await chamar({ acao: 'fila_entrar', nome, motivo, contato, fotos }); return j.ok ? { ok: true, fila: converteFila(j.fila) } : { ok: false, motivo: ['desligado', 'bloqueado', 'formato'].includes(j.motivo) ? j.motivo : 'erro' }; }
       catch (e) { return { ok: false, motivo: 'erro' }; }
+    },
+    /** "Não sou paciente": dados completos e fotos (base64 JPEG). -> {ok, fila: Fila | null} | {ok: false, motivo} */
+    async enviarFicha({ dados, fotos }) {
+      try { const j = await chamar({ acao: 'ficha', dados, fotos }); return j.ok ? { ok: true, fila: converteFila(j.fila) } : { ok: false, motivo: ['desligado', 'bloqueado', 'formato'].includes(j.motivo) ? j.motivo : 'erro' }; }
+      catch (e) { return { ok: false, motivo: 'erro' }; }
+    },
+    /** Fotos de quem já é paciente (antes do confirmar, com a sessão aberta). -> {ok} */
+    async enviarDocumentos(sessao, { marcacoes, contato, fotos }) {
+      try { const j = await chamar({ acao: 'documentos', sessao, marcacoes, contato, fotos }); return { ok: j.ok === true }; }
+      catch (e) { return { ok: false }; }
     },
   };
 })();

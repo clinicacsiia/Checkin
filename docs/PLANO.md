@@ -1,5 +1,6 @@
 # Plano do Checkin CSI
 
+Versão 1.2 — 28/12/2026 / Mudança: "Não sou paciente", fotos do pedido e da carteirinha e painel da recepção em `/painel` (§2.2; código pronto, banco NÃO aplicado).
 Versão 1.1 — 21/12/2026 / Mudança: duas filas (com marcação e sem marcação), senha, contato com WhatsApp (§2.1; código pronto, banco NÃO aplicado).
 Versão 1.0 — 03/12/2026 / Mudança: primeira versão (planejamento e protótipo visual).
 
@@ -37,6 +38,12 @@ Com `checkin_fila = sim` a tela inicial passa a ter duas portas. Com `nao` (padr
 - **LGPD:** "vim sem marcação" **não lê o Klingo** e **não pede CPF nem nascimento**. A fila guarda só nome, telefone, e-mail, WhatsApp, assunto (lista fechada) e a hora da marcação. Nada de procedimento, CPF ou texto livre.
 - **Recepção:** `checkin_fila_listar()` (as duas filas, com contato) e `checkin_fila_chamar_proximo(tipo)` (só equipe). **Falta o painel do webchat usar essas duas funções** (duas colunas e um "Chamar" por fila). O "chamar próximo" antigo continua valendo e chama o mais antigo das duas filas.
 - **Limite:** `checkin_fila_max_dia` (padrão 300 entradas por dia, contando também as do check-in sem login do webchat).
+
+### 2.2 "Não sou paciente", fotos e painel (chave `checkin_ficha`, nasce `nao`)
+- **Não sou paciente:** um formulário único (nome, CPF, nascimento, sexo, mãe, celular, WhatsApp, e-mail, endereço, o que precisa, convênio). Nada é lido nem gravado no Klingo. Com a fila ligada, a pessoa recebe senha na fila sem marcação.
+- **Fotos:** pedido médico (até 3) e carteirinha (até 2). Pedidas no check-in com marcação e, para exame/consulta ou marcação, também sem marcação e para quem não é paciente. Há as saídas "Não tenho pedido médico" e "É particular".
+- **Painel** (`/painel/`): login com CPF + data de nascimento do funcionário, conferidos no relatório #15662 do Klingo (função `checkin-painel`). Pegar (uma atendente por vez) → completar → copiar para o Klingo → Concluir.
+- **LGPD:** tabela e fotos privadas; concluiu, as fotos são apagadas; ficha concluída há mais de 1 dia ou com mais de 7 dias é apagada (a limpeza roda a cada novo envio).
 
 ## 3. Arquitetura
 
@@ -88,4 +95,4 @@ Supabase (projeto do webchat, nrvuynjwcgwpjdptkiay)
 8. **Prioridade legal** (idoso, gestante, pessoa com deficiência): perguntar na tela e passar à frente? Não foi feito.
 
 ## 6. Fora do escopo (por enquanto)
-Cartão SUS, órgão expedidor, nome social e tipo de logradouro (não existem na API), troca de nome e de convênio (ficam com a recepção), foto de documento e de carteirinha.
+Cartão SUS, órgão expedidor, nome social e tipo de logradouro (não existem na API), troca de nome e de convênio (ficam com a recepção), foto de documento de identidade.
