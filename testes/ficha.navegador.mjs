@@ -20,6 +20,8 @@ await page.route('**/functions/v1/checkin-klingo', (route) => {
   const c = JSON.parse(route.request().postData());
   if (c.acao === 'estado') return json(route, { ok: true, modo: 'sim', grava: 'direto', faz_checkin: 'sim', fila: 'sim', ficha: 'sim' });
   if (c.acao === 'identificar') return json(route, c.nascimento === '1985-03-10' ? { ok: true, sessao: 'x'.repeat(64) } : { ok: false, motivo: 'nao_encontrado' });
+  if (c.acao === 'marcacoes') return json(route, { ok: true, marcacoes: [] });
+  if (c.acao === 'filhos') return json(route, { ok: true, filhos: [] });
   if (c.acao === 'cadastro') return json(route, { ok: true, cadastro: { pessoais: { nome: 'OUTRO NOME', sexo: 'M', mae: 'MAE ACHADA' }, contato: { email: 'achado@exemplo.com', telefone: '' }, endereco: { cep: '40000000', uf: 'BA', endereco: 'RUA ACHADA' }, convenio: { operadora: 'OPERADORA ACHADA', matricula: '123' } } });
   if (c.acao === 'ficha_achar') return json(route, c.cpf === '39053344705' ? { ok: true, achou: true, senha: 7 } : { ok: true, achou: false });
   if (c.acao === 'ficha_completar') { completou = c; return json(route, { ok: true }); }
@@ -33,18 +35,25 @@ try {
   await page.getByRole('button', { name: /Não sou paciente/ }).click();
   await page.getByRole('button', { name: 'Continuar' }).click();
   assert.match(await page.locator('#c-cpf .msg').innerText(), /obrigat/i);
-  // quem já enviou: só foto nova ou celular
+  // quem já é paciente: vai para o fluxo de paciente
+  await page.locator('#f-cpf').pressSequentially('52998224725'); await page.locator('#f-nascimento').pressSequentially('10031985');
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByText('Você já é paciente').waitFor();
+  await page.goto(pathToFileURL(path.join(raiz, 'index.html')).href);
+  await page.getByRole('button', { name: /Não sou paciente/ }).click();
+  // quem já enviou: só foto nova, celular ou e-mail
   await page.locator('#f-cpf').pressSequentially('39053344705'); await page.locator('#f-nascimento').pressSequentially('01011970');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('heading', { name: 'Já recebemos seus dados' }).waitFor();
   await page.getByText('Sua senha de hoje é 7').waitFor();
   await page.getByRole('button', { name: 'Enviar atualização' }).click();
-  await page.getByText('Anexe uma foto ou digite o celular novo').waitFor();
+  await page.getByText('Anexe uma foto ou digite o celular ou e-mail novo').waitFor();
+  await page.locator('#f-email').pressSequentially('novo@exemplo.com');
   await anexar('documento'); await page.locator('img[alt="Documento principal (RG ou CNH), foto 1"]').waitFor();
   await page.screenshot({ path: path.join(saida, 'np-0-ja-enviada.png'), fullPage: true });
   await page.getByRole('button', { name: 'Enviar atualização' }).click();
   await page.getByText('Atualização enviada').waitFor();
-  assert.equal(completou.fotos.documento.length, 1); assert.equal(completou.nascimento, '1970-01-01');
+  assert.equal(completou.fotos.documento.length, 1); assert.equal(completou.nascimento, '1970-01-01'); assert.equal(completou.email, 'novo@exemplo.com');
   await page.getByRole('button', { name: 'Concluir' }).click();
   // primeira vez
   await page.getByRole('button', { name: /Não sou paciente/ }).click();

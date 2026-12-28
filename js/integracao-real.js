@@ -80,9 +80,9 @@
       try { const j = await chamar({ acao: 'ficha_achar', cpf, nascimento }); return j.ok && j.achou ? { achou: true, senha: j.senha || null } : { achou: false }; }
       catch (e) { return { achou: false }; }
     },
-    /** Foto nova e/ou celular novo na ficha já enviada. -> {ok} | {ok: false, motivo} */
-    async completarFicha({ cpf, nascimento, celular, fotos }) {
-      try { const j = await chamar({ acao: 'ficha_completar', cpf, nascimento, celular, fotos }); return j.ok ? { ok: true } : { ok: false, motivo: j.motivo || 'erro' }; }
+    /** Foto nova, celular e/ou e-mail novo na ficha já enviada. -> {ok} | {ok: false, motivo} */
+    async completarFicha({ cpf, nascimento, celular, email, fotos }) {
+      try { const j = await chamar({ acao: 'ficha_completar', cpf, nascimento, celular, email, fotos }); return j.ok ? { ok: true } : { ok: false, motivo: j.motivo || 'erro' }; }
       catch (e) { return { ok: false, motivo: 'erro' }; }
     },
     /** Fotos de quem já é paciente (antes do confirmar, com a sessão aberta). -> {ok} */

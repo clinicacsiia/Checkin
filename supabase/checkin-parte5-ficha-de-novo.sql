@@ -3,7 +3,7 @@
 --   -> saída {achou, senha de hoje}. Completar: acrescenta fotos e/ou troca o celular. NUNCA devolve os dados ou as fotos já enviados.
 -- Só a Edge Function checkin-klingo (service_role) chama. O id da ficha não sai da função.
 -- Versão 1.0 — 28/12/2026 / Mudança: primeira versão.
--- ROLLBACK: drop function if exists public.checkin_ficha_achar(text, text), public.checkin_ficha_completar(uuid, text, text[]); drop table if exists public.checkin_ficha_tentativa;
+-- ROLLBACK: drop function if exists public.checkin_ficha_email(uuid, text), public.checkin_ficha_achar(text, text), public.checkin_ficha_completar(uuid, text, text[]); drop table if exists public.checkin_ficha_tentativa;
 
 create table if not exists public.checkin_ficha_tentativa (chave text not null, quando timestamptz not null default now());
 alter table public.checkin_ficha_tentativa enable row level security;
@@ -51,3 +51,15 @@ end $$;
 
 revoke all on function public.checkin_ficha_achar(text, text), public.checkin_ficha_completar(uuid, text, text[]) from public, anon, authenticated;
 grant execute on function public.checkin_ficha_achar(text, text), public.checkin_ficha_completar(uuid, text, text[]) to service_role;
+
+-- E-mail corrigido pela própria pessoa (ficha ainda aberta).
+create or replace function public.checkin_ficha_email(p_id uuid, p_email text)
+ returns jsonb language plpgsql security definer set search_path to ''
+as $$
+begin
+  if coalesce(p_email, '') !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]{2,}$' or length(p_email) > 190 then return jsonb_build_object('ok', false, 'motivo', 'formato'); end if;
+  update public.checkin_ficha set dados = dados || jsonb_build_object('email', p_email) where id = p_id and status <> 'concluida';
+  return jsonb_build_object('ok', found);
+end $$;
+revoke all on function public.checkin_ficha_email(uuid, text) from public, anon, authenticated;
+grant execute on function public.checkin_ficha_email(uuid, text) to service_role;

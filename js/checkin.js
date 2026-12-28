@@ -3,7 +3,7 @@
  *   -> lógica (etapas: início > identificação > marcações > conferir > corrigir > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Com a chave de fila ligada no servidor (estado().fila = 'sim') há DUAS PORTAS: "tenho marcação" (… > marcações > contato > conferir > …) e "vim sem marcação" (dados > contato > confirmar > pronto))
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
- * Versão 5.0 — 28/12/2026 / Mudança: "não sou paciente" pede CPF + nascimento antes; quem já enviou só manda foto nova ou corrige o celular.
+ * Versão 5.0 — 28/12/2026 / Mudança: "não sou paciente" pede CPF + nascimento antes; quem já é paciente vai para o fluxo de paciente; quem já enviou só manda foto nova ou corrige celular e e-mail.
  * Versão 4.5 — 28/12/2026 / Mudança: leitura de foto mais tolerante; o erro diz formato e tamanho.
  * Versão 4.4 — 28/12/2026 / Mudança: fotos com dois botões, câmera e galeria (no Android a câmera não aparecia).
  * Versão 4.3 — 28/12/2026 / Mudança: e-mail obrigatório também para quem veio sem marcação.
@@ -18,7 +18,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261228j';
+  const VERSAO = '20261228k';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -321,12 +321,14 @@
     ir('marcacoes');
   }
 
+  const avisoPaciente = () => h('p', { class: 'ck-aviso', role: 'status' }, 'Você já é paciente: não precisa fazer cadastro novo. Confira seus dados, celular e e-mail, e corrija o que estiver errado.');
+
   function telaQuem() {
     const opcao = (ic, titulo, sub, id) => h('button', { class: 'ck-op', type: 'button', disabled: E.ocupado, onclick: () => escolherPaciente(id) },
       h('span', { class: 'ic', 'aria-hidden': 'true' }, ic), h('span', { class: 'tx' }, h('b', {}, titulo), h('small', {}, sub)));
     const nome = (n) => (n ? n.charAt(0) + n.slice(1).toLowerCase() : '');
     return {
-      conteudo: [h('h1', {}, 'Quem vai ser atendido?'), h('p', { class: 'sub' }, 'Escolha o paciente. Dá para fazer o check-in de um de cada vez.'),
+      conteudo: [E.jaPaciente ? avisoPaciente() : null, h('h1', {}, 'Quem vai ser atendido?'), h('p', { class: 'sub' }, 'Escolha o paciente. Dá para fazer o check-in de um de cada vez.'),
         h('div', { class: 'ck-lista', role: 'group', 'aria-label': 'Pacientes' },
           opcao('🙋', 'Eu mesmo(a)', 'O meu próprio atendimento', null),
           E.filhos.map((f) => opcao('🧒', nome(f.nome), f.nascimento ? 'Nascido(a) em ' + dataBr(f.nascimento) : 'Filho(a)', f.id))),
@@ -360,7 +362,7 @@
       }, h('span', { class: 'ic', 'aria-hidden': 'true' }, '🩺'), h('span', { class: 'tx' }, h('b', {}, `${m.hora} · ${m.procedimento}`), h('small', {}, `${m.profissional} · ${m.unidade}`), h('small', {}, 'Marcação nº ', h('span', { class: 'ck-num' }, String(m.id)))))))
       : h('p', { class: 'ck-aviso' }, filaOn() ? 'Não achamos marcação para hoje. Você pode conferir seus dados e entrar na fila de quem não tem marcação; a recepção vai ajudar.' : 'Não achamos marcação para hoje. Você pode conferir seus dados mesmo assim; depois, procure a recepção.');
     return {
-      conteudo: [cena('marcacoes', 'Desenho de um calendário com dois itens marcados'), h('h1', {}, `Olá, ${primeiroNome()}!`), h('p', { class: 'sub' }, 'Estas são as suas marcações de hoje. Toque para tirar alguma do check-in.'), lista],
+      conteudo: [E.jaPaciente ? avisoPaciente() : null, cena('marcacoes', 'Desenho de um calendário com dois itens marcados'), h('h1', {}, `Olá, ${primeiroNome()}!`), h('p', { class: 'sub' }, 'Estas são as suas marcações de hoje. Toque para tirar alguma do check-in.'), lista],
       botoes: rodape(E.filhos.length ? h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('quem') }, 'Trocar paciente') : h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Não sou eu'), h('button', { class: 'ck-bt', type: 'button', onclick: () => { if (filaOn()) iniciarContato(); ir(filaOn() ? 'contato' : 'conferir'); } }, 'Continuar')),
     };
   }
@@ -488,9 +490,20 @@
     E.antes = { cpf, data };
     if (erros.cpf || erros.nascimento) { E.errosForm = erros; desenhar(); const p = raiz.querySelector('[aria-invalid="true"]'); if (p) p.focus(); return; }
     E.errosForm = null; E.ocupado = true; desenhar();
+    // Primeiro: já é paciente no Klingo? Então segue o fluxo de paciente (confere e corrige o cadastro, anexa documentos). Falhou a consulta = segue como novo.
+    const p = await API.identificar({ cpf, nascimento: nasc });
+    if (p.ok) {
+      E.tipo = filaOn() ? 'marcacao' : null; E.jaPaciente = true; E.sessao = p.sessao;
+      try {
+        E.filhos = API.filhos ? await API.filhos(E.sessao).catch(() => []) : [];
+        if (E.filhos.length) { E.ocupado = false; return ir('quem'); }
+        return await carregar();
+      } catch (e) { E.ocupado = false; E.cpfDigitado = mostrar.cpf(cpf); E.nascDigitado = data; return ir('identificacao'); }
+    }
+    E.busca = p.motivo === 'nao_encontrado' ? { chave: cpf + nasc, postos: {}, achou: false } : null;   // não repete a mesma consulta no formulário
     const r = await API.acharFicha({ cpf, nascimento: nasc });
     E.ocupado = false;
-    if (r.achou) { E.ja = { cpf, nascimento: nasc, senha: r.senha, celular: '', enviado: false }; E.fotos = { documento: [], pedido: [], carteirinha: [] }; return ir('jaEnviada'); }
+    if (r.achou) { E.ja = { cpf, nascimento: nasc, senha: r.senha, celular: '', email: '', enviado: false }; E.fotos = { documento: [], pedido: [], carteirinha: [] }; return ir('jaEnviada'); }
     E.novo = { ...E.novo, cpf, nascimento: nasc };
     ir('novo');
   }
@@ -498,27 +511,30 @@
     const j = E.ja;
     const celular = campoTexto({ id: 'celular', rotulo: 'Celular novo (só se mudou)', largo: true, mascara: 'fone', inputmode: 'tel', valor: j.celular, erro: (E.errosForm || {}).celular });
     celular.addEventListener('input', (ev) => { j.celular = ev.target.value; });
+    const email = campoTexto({ id: 'email', rotulo: 'E-mail novo (só se mudou ou estava errado)', largo: true, type: 'email', inputmode: 'email', valor: j.email, erro: (E.errosForm || {}).email });
+    email.addEventListener('input', (ev) => { j.email = ev.target.value; });
     return {
       conteudo: [h('h1', {}, 'Já recebemos seus dados'), h('p', { class: 'sub' }, 'Não precisa preencher de novo. Diga na recepção que você chegou.'),
         j.senha ? h('p', { class: 'ck-aviso' }, `Sua senha de hoje é ${j.senha}.`) : null,
         j.enviado ? h('p', { class: 'ck-aviso', role: 'status' }, 'Atualização enviada.') : null,
-        h('p', { class: 'ck-info' }, 'Se faltou alguma foto ou o celular mudou, envie abaixo.'),
-        h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); atualizarFicha(); } }, celular),
+        h('p', { class: 'ck-info' }, 'Se faltou alguma foto, ou o celular ou o e-mail está errado, envie abaixo.'),
+        h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); atualizarFicha(); } }, celular, email),
         blocoFotos('documento'), blocoFotos('pedido'), blocoFotos('carteirinha'), erroEl()],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Concluir'), h('button', { class: 'ck-bt', type: 'button', disabled: E.ocupado, onclick: atualizarFicha }, E.ocupado ? 'Enviando…' : 'Enviar atualização')),
     };
   }
   async function atualizarFicha() {
     if (E.ocupado) return;
-    const j = E.ja, cel = dig(j.celular), temFoto = Object.values(E.fotos).some((l) => l.length);
+    const j = E.ja, cel = dig(j.celular), mail = j.email.trim().toLowerCase(), temFoto = Object.values(E.fotos).some((l) => l.length);
     E.errosForm = null; E.erro = ''; j.enviado = false;
     if (cel && (cel.length !== 11 || cel[2] !== '9')) { E.errosForm = { celular: 'Celular com DDD: (71) 99999-9999.' }; return desenhar(); }
-    if (!cel && !temFoto) { E.erro = 'Anexe uma foto ou digite o celular novo.'; return desenhar(); }
+    if (mail && validar({ id: 'email', tipo: 'email' }, mail)) { E.errosForm = { email: 'Confira o e-mail.' }; return desenhar(); }
+    if (!cel && !mail && !temFoto) { E.erro = 'Anexe uma foto ou digite o celular ou e-mail novo.'; return desenhar(); }
     E.ocupado = true; desenhar();
     const fotos = Object.fromEntries(Object.entries(E.fotos).map(([k, l]) => [k, l.map((u) => u.split(',')[1])]));
-    const r = await API.completarFicha({ cpf: j.cpf, nascimento: j.nascimento, celular: cel, fotos });
+    const r = await API.completarFicha({ cpf: j.cpf, nascimento: j.nascimento, celular: cel, email: mail, fotos });
     E.ocupado = false;
-    if (r.ok) { j.enviado = true; j.celular = ''; E.fotos = { documento: [], pedido: [], carteirinha: [] }; }
+    if (r.ok) { j.enviado = true; j.celular = ''; j.email = ''; E.fotos = { documento: [], pedido: [], carteirinha: [] }; }
     else E.erro = r.motivo === 'bloqueado' ? 'Muitos envios. Procure a recepção.' : 'Não conseguimos enviar. Tente de novo ou procure a recepção.';
     desenhar();
   }
@@ -888,7 +904,7 @@
   }
 
   function recomecar() {
-    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, dados: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null, antes: null, ja: null });
+    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, dados: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null, antes: null, ja: null, jaPaciente: false });
     desenhar();
   }
 

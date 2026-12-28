@@ -111,10 +111,10 @@ export async function fichaAchar(c: Record<string, unknown>, d: Deps): Promise<R
   return r.erro ?? ok(r.achou ? { achou: true, senha: r.senha } : { achou: false });   // o id nunca sai daqui
 }
 
-/** Foto nova e/ou celular novo na ficha que já existe. Nada do que já foi enviado é devolvido. */
+/** Foto nova, celular e/ou e-mail novo na ficha que já existe. Nada do que já foi enviado é devolvido. */
 export async function fichaCompletar(c: Record<string, unknown>, d: Deps, f: Fotos): Promise<Resp> {
-  const fotos = lerFotos(c.fotos ?? {}), celular = dig(c.celular);
-  if (!fotos || (celular && celular.length !== 11) || (!celular && !fotos.length)) return falha("formato", 400);
+  const fotos = lerFotos(c.fotos ?? {}), celular = dig(c.celular), email = txt(c.email).toLowerCase();
+  if (!fotos || (celular && celular.length !== 11) || (email && !/^[^\s@]{1,64}@[^\s@]{1,120}\.[^\s@]{2,}$/.test(email)) || (!celular && !email && !fotos.length)) return falha("formato", 400);
   const r = await achar(c, d);
   if (r.erro) return r.erro;
   if (!r.achou) return falha("nao_existe");
@@ -127,6 +127,7 @@ export async function fichaCompletar(c: Record<string, unknown>, d: Deps, f: Fot
     }
     const a = obj((await d.rpc("checkin_ficha_completar", { p_id: r.id, p_celular: celular, p_arquivos: feitos })).data);
     if (a.ok !== true) throw new Error(String(a.motivo ?? "erro"));
+    if (email && obj((await d.rpc("checkin_ficha_email", { p_id: r.id, p_email: email })).data).ok !== true) return falha("erro");   // as fotos já estão na ficha: não apagar
     return ok();
   } catch (e) {
     if (feitos.length) await f.apagar(feitos).catch(() => false);

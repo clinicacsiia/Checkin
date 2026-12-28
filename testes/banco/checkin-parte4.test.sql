@@ -45,3 +45,6 @@ select pg_temp.ok(public.checkin_ficha_completar(:'id5', '', array_fill('a'::tex
 select public.checkin_ficha_achar('39053344705', '1970-01-01') from generate_series(1, 6);
 select pg_temp.ok(public.checkin_ficha_achar('39053344705', '1970-01-01')->>'motivo' = 'limite', 'limite de consultas por CPF');
 select pg_temp.ok(not has_function_privilege('anon', 'public.checkin_ficha_achar(text, text)', 'execute'), 'anon não consulta');
+select pg_temp.ok(public.checkin_ficha_email(:'id5', 'novo@exemplo.com')->>'ok' = 'true', 'e-mail aceito');
+select pg_temp.ok((select dados->>'email' = 'novo@exemplo.com' from public.checkin_ficha where id = :'id5'), 'e-mail gravado');
+select pg_temp.ok(public.checkin_ficha_email(:'id5', 'errado')->>'motivo' = 'formato', 'e-mail inválido');
