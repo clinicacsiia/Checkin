@@ -3,7 +3,7 @@
 // Versão 1.0 — 28/12/2026 / Mudança: primeira versão.
 // Publicar com verify_jwt=false (quem protege é o token de sessão do painel). Secret: KLINGO_APP_TOKEN. Banco: parte 4.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { colunas, type Relatorio, tratar } from "./painel.ts";
+import { colunas, modulosDe, type Relatorio, tratar } from "./painel.ts";
 
 const RELATORIO = "https://api-externa.klingo.app/api/info/relatorio?id=15662";
 const ORIGENS = ["https://clinicacsiia.github.io", "http://localhost:8000", "http://localhost:8080", "http://127.0.0.1:8000", "http://127.0.0.1:8080"];
@@ -25,13 +25,15 @@ Deno.serve(async (req: Request) => {
     if (!r.ok) throw new Error("relatorio");
     return await r.json();
   };
-  // conferência da estrutura (só títulos de coluna e quantas linhas; nenhum valor), como em klingo-inspecionar-chat
+  // conferência da estrutura (títulos de coluna, quantas linhas e a contagem por módulo; nada de nome, CPF ou nascimento), como em klingo-inspecionar-chat
   if (req.headers.get("x-sync-key")) {
     const { data: seg } = await supabase.from("config").select("valor").eq("chave", "ia_segredo").maybeSingle();
     if (!seg?.valor || req.headers.get("x-sync-key") !== seg.valor) return json({ ok: false }, 403, origem);
     try {
       const r = await relatorio(), c = colunas(r);
-      return json({ ok: true, titulos: c.todas.map((x) => x.titulo), achou: { cpf: !!c.cpf, nascimento: !!c.nascimento, nome: !!c.nome, situacao: !!c.situacao }, linhas: Array.isArray(r.result?.data) ? r.result.data.length : null }, 200, origem);
+      const modulos: Record<string, number> = {};   // nome do módulo -> quantos têm (sem dizer quem)
+      for (const l of (Array.isArray(r.result?.data) ? r.result.data : []) as Record<string, unknown>[]) for (const m of new Set(modulosDe(l[c.modulos]))) modulos[m.slice(0, 40)] = (modulos[m.slice(0, 40)] ?? 0) + 1;
+      return json({ ok: true, modulos: Object.fromEntries(Object.entries(modulos).sort((a, b) => b[1] - a[1]).slice(0, 80)), titulos: c.todas.map((x) => x.titulo), achou: { cpf: !!c.cpf, nascimento: !!c.nascimento, nome: !!c.nome, situacao: !!c.situacao }, linhas: Array.isArray(r.result?.data) ? r.result.data.length : null }, 200, origem);
     } catch { return json({ ok: false, motivo: "relatorio" }, 502, origem); }
   }
   if (!origem || !ORIGENS.includes(origem)) return json({ ok: false, motivo: "origem" }, 403, origem);

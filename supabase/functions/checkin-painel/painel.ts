@@ -1,6 +1,7 @@
 // Painel da recepção: login por CPF + nascimento conferidos no relatório #15662 do Klingo, e as ações nas fichas. Sem Deno: banco, relatório e Storage entram por parâmetro.
 // FLUXOGRAMA: entrada (ação + token ou CPF/nascimento) -> validação (formato; limite de tentativas no BANCO) -> lógica (login: lê o relatório na memória e procura a linha;
 //   demais ações: sessão válida) -> saída (JSON enxuto). Nunca devolve nem registra linha do relatório. Coluna não encontrada = acesso NEGADO.
+// Versão 1.1 — 28/12/2026 / Mudança: só entra quem tem o módulo da recepção (coluna "Usuário - Módulos").
 // Versão 1.0 — 28/12/2026 / Mudança: primeira versão.
 export type Rpc = (nome: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error?: unknown }>;
 export type Relatorio = { error?: unknown; result?: { columns?: unknown; group_cols?: unknown; data?: unknown } };
@@ -23,17 +24,21 @@ export function colunas(r: Relatorio) {
   const cols = [...lista(r.result?.group_cols), ...lista(r.result?.columns)].map((c) => ({ nome: txt(c.name), titulo: semAcento(c.title ?? c.name) }));
   const achar = (re: RegExp) => cols.filter((c) => re.test(c.titulo));
   const um = (re: RegExp) => { const a = achar(re); return a.length === 1 ? a[0].nome : ""; };
-  return { todas: cols, cpf: um(/\bcpf\b/), nascimento: um(/nasc/), nome: achar(/^nome\b|usuario|funcionario|colaborador/)[0]?.nome ?? "", situacao: um(/^(ativo|situacao|status)\b/) };
+  return { todas: cols, cpf: um(/\bcpf\b/), nascimento: um(/nasc/), nome: (achar(/\bnome\b/)[0] ?? achar(/funcionario|colaborador/)[0])?.nome ?? "", modulos: um(/modulo/), situacao: um(/^(ativo|situacao|status)\b/) };
 }
 
-/** Acha o funcionário. null = não está (ou está marcado como inativo). Lança se o relatório não tem as colunas CPF e nascimento. */
+/** Os módulos de uma célula, um por item, sem acento e em minúsculas (lista, ou texto separado por vírgula, ponto e vírgula, barra ou linha). */
+export const modulosDe = (v: unknown) => (Array.isArray(v) ? v : txt(v).split(/[,;|\n]|<br\s*\/?>/i)).map(semAcento).filter(Boolean);
+
+/** Acha o funcionário. null = não está, não tem o módulo da recepção ou está inativo. Lança se o relatório não tem as colunas CPF, nascimento e módulos. */
 export function procurar(r: Relatorio, cpf: string, nascimento: string): { nome: string } | null {
   if (r.error || !Array.isArray(r.result?.data)) throw new Error("relatorio");
   const c = colunas(r);
-  if (!c.cpf || !c.nascimento) throw new Error("colunas");
+  if (!c.cpf || !c.nascimento || !c.modulos) throw new Error("colunas");
   for (const l of lista(r.result.data)) {
     const d = txt(l[c.cpf]).replace(/\D/g, "");
     if (!d || d.padStart(11, "0") !== cpf || data(l[c.nascimento]) !== nascimento) continue;
+    if (!modulosDe(l[c.modulos]).some((m) => /\brecepcao\b/.test(m))) continue;   // só quem tem o módulo da recepção
     if (c.situacao && /^(n|nao|0|false|i|inativo|desligado|bloqueado)$/.test(semAcento(l[c.situacao]))) continue;
     return { nome: (c.nome ? txt(l[c.nome]).split(/\s+/)[0] : "").toUpperCase() || "EQUIPE" };
   }
