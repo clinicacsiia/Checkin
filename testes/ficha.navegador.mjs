@@ -51,17 +51,19 @@ try {
   await page.setViewportSize({ width: 1200, height: 800 });
   let f = { id: 'f1', tipo: 'nao_paciente', status: 'nova', senha: 9, criada_em: '2026-12-28T12:00:00Z', minha: null, quem: null, arquivos: ['f1/pedido-1.jpg'], dados: { ...ficha.dados } };
   const chamou = [];
-  await page.route('**/auth/v1/token**', (route) => json(route, { access_token: 't', refresh_token: 'r', expires_in: 3600 }));
-  await page.route('**/storage/v1/object/**', (route) => { chamou.push(route.request().method() + ' foto'); return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'image/png', body: png }); });
-  await page.route('**/rest/v1/rpc/**', (route) => {
-    const nome = route.request().url().split('/').pop(); chamou.push(nome);
-    if (nome === 'checkin_ficha_listar') return json(route, [f]);
-    if (nome === 'checkin_ficha_pegar') f = { ...f, status: 'em_atendimento', minha: true };
-    if (nome === 'checkin_ficha_concluir') { const a = f.arquivos; f = { ...f, status: 'concluida' }; return json(route, { ok: true, arquivos: a }); }
+  await page.route('**/functions/v1/checkin-painel', (route) => {
+    const c = JSON.parse(route.request().postData()); chamou.push(c.acao);
+    if (c.acao === 'entrar') return json(route, c.nascimento === '1990-05-20' ? { ok: true, token: 'tk', nome: 'ANA' } : { ok: false, motivo: 'negado' });
+    if (c.acao === 'listar') return json(route, { ok: true, fichas: [f] });
+    if (c.acao === 'foto') return json(route, { ok: true, url: 'data:image/png;base64,' + png.toString('base64') });
+    if (c.acao === 'pegar') f = { ...f, status: 'em_atendimento', minha: true };
+    if (c.acao === 'concluir') f = { ...f, status: 'concluida' };
     return json(route, { ok: true });
   });
   await page.goto(pathToFileURL(path.join(raiz, 'painel', 'index.html')).href);
-  await page.fill('input[name=email]', 'equipe@exemplo.com'); await page.fill('input[name=senha]', 'x'); await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.locator('input[name=cpf]').pressSequentially('52998224725'); await page.locator('input[name=nasc]').pressSequentially('21051990'); await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.getByText('Acesso não aprovado').waitFor();
+  await page.fill('input[name=nasc]', ''); await page.locator('input[name=nasc]').pressSequentially('20051990'); await page.getByRole('button', { name: 'Entrar' }).click();
   await page.getByRole('button', { name: /Senha 9/ }).click();
   assert.equal(await page.inputValue('#p-nome'), 'PESSOA DE TESTE');
   assert.equal(await page.locator('#p-nome').getAttribute('readonly'), '', 'antes de pegar é só leitura');
@@ -69,11 +71,11 @@ try {
   await page.fill('#p-mae', 'MAE DE TESTE');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await page.getByText('Salvo.').waitFor();
-  await page.locator('.pn-fotos img[src^="blob:"]').waitFor();
+  await page.locator('.pn-fotos img[src^="data:"]').waitFor();
   await page.screenshot({ path: path.join(saida, 'painel.png'), fullPage: true });
   await page.getByRole('button', { name: 'Concluir' }).click();
   await page.getByText('Ficha concluída.').waitFor();
-  assert.ok(chamou.includes('checkin_ficha_salvar') && chamou.includes('DELETE foto'));
+  assert.ok(chamou.includes('salvar') && chamou.includes('concluir'));
   assert.deepEqual(erros, [], 'erros no console: ' + erros.join(' | '));
   console.log('PASS não sou paciente, fotos e painel');
 } finally { await browser.close(); }

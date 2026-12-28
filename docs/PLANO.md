@@ -42,7 +42,7 @@ Com `checkin_fila = sim` a tela inicial passa a ter duas portas. Com `nao` (padr
 ### 2.2 "Não sou paciente", fotos e painel (chave `checkin_ficha`, nasce `nao`)
 - **Não sou paciente:** um formulário único (nome, CPF, nascimento, sexo, mãe, celular, WhatsApp, e-mail, endereço, o que precisa, convênio). Nada é lido nem gravado no Klingo. Com a fila ligada, a pessoa recebe senha na fila sem marcação.
 - **Fotos:** pedido médico (até 3) e carteirinha (até 2). Pedidas no check-in com marcação e, para exame/consulta ou marcação, também sem marcação e para quem não é paciente. Há as saídas "Não tenho pedido médico" e "É particular".
-- **Painel** (`/painel/`): login da equipe (o mesmo do webchat; papéis `admin` e `atendente`). Pegar (uma atendente por vez) → completar → copiar para o Klingo → Concluir.
+- **Painel** (`/painel/`): login com CPF + data de nascimento do funcionário, conferidos no relatório #15662 do Klingo (função `checkin-painel`). Pegar (uma atendente por vez) → completar → copiar para o Klingo → Concluir.
 - **LGPD:** tabela e fotos privadas; concluiu, as fotos são apagadas; ficha concluída há mais de 1 dia ou com mais de 7 dias é apagada (a limpeza roda a cada novo envio).
 
 ## 3. Arquitetura
