@@ -3,6 +3,8 @@
  *   -> lógica (etapas: início > identificação > marcações > conferir > corrigir > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Com a chave de fila ligada no servidor (estado().fila = 'sim') há DUAS PORTAS: "tenho marcação" (… > marcações > contato > conferir > …) e "vim sem marcação" (dados > contato > confirmar > pronto))
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 4.3 — 28/12/2026 / Mudança: e-mail obrigatório também para quem veio sem marcação.
+ * Versão 4.2 — 28/12/2026 / Mudança: "não sou paciente" completa os campos vazios com o que o Klingo já tem (CPF + nascimento conferidos, com o celular preenchido).
  * Versão 4.1 — 28/12/2026 / Mudança: foto do documento principal (RG ou CNH), obrigatória no passo das fotos.
  * Versão 4.0 — 28/12/2026 / Mudança: "Não sou paciente" e foto do pedido médico e da carteirinha (só com a chave de ficha ligada no servidor).
  * Versão 3.0 — 21/12/2026 / Mudança: duas portas e duas filas, passo de contato com WhatsApp e senha na tela final (tudo só com a chave de fila ligada no servidor).
@@ -13,7 +15,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261228b';
+  const VERSAO = '20261228e';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -402,7 +404,7 @@
 
   function telaContato() {
     iniciarContato();
-    const c = E.contato, er = E.errosForm || {}, emailObrigatorio = E.tipo !== 'sem';   // quem tem cadastro segue a regra "tudo preenchido"; quem veio sem marcação deixa só se tiver
+    const c = E.contato, er = E.errosForm || {};
     const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarContato(form); } },
       h('div', { class: 'ck-grade' },
         campoTexto({ id: 'celular', rotulo: 'Celular', largo: true, inputmode: 'tel', mascara: 'fone', autocomplete: 'tel', placeholder: '(71) 99999-9999', valor: valorForm('celular', mostrar.fone(c.celular)), erro: er.celular }),
@@ -411,7 +413,7 @@
           aoMudar: (v) => { const o = raiz.querySelector('#c-outroZap'); if (o) o.hidden = v !== 'outro'; } }),
         campoTexto({ id: 'outroZap', rotulo: 'Número do WhatsApp', largo: true, oculto: valorForm('zap', c.zap) !== 'outro', inputmode: 'tel', mascara: 'fone', placeholder: '(71) 99999-9999', valor: valorForm('outroZap', mostrar.fone(c.outroZap)), erro: er.outroZap }),
         campoTexto({ id: 'telefone', rotulo: 'Telefone fixo (se tiver)', largo: true, inputmode: 'tel', mascara: 'fone', valor: valorForm('telefone', mostrar.fone(c.telefone)), erro: er.telefone }),
-        campoTexto({ id: 'email', rotulo: emailObrigatorio ? 'E-mail' : 'E-mail (se tiver)', largo: true, type: 'email', inputmode: 'email', autocomplete: 'email', placeholder: 'nome@exemplo.com', valor: valorForm('email', c.email), erro: er.email })));
+        campoTexto({ id: 'email', rotulo: 'E-mail', largo: true, type: 'email', inputmode: 'email', autocomplete: 'email', placeholder: 'nome@exemplo.com', valor: valorForm('email', c.email), erro: er.email })));
     return {
       conteudo: [h('h1', {}, 'Como podemos falar com você?'),
         h('p', { class: 'sub' }, 'Usamos só para avisar sobre o seu atendimento, resultados e remarcações.'), form],
@@ -423,13 +425,13 @@
   function salvarContato(form) {
     const v = (id) => String(form.elements[id]?.value || '').trim();
     const lido = { celular: v('celular'), zap: v('zap'), outroZap: v('outroZap'), telefone: v('telefone'), email: v('email') };
-    const erros = {}, emailObrigatorio = E.tipo !== 'sem';
+    const erros = {};
     const cel = { id: 'celular', tipo: 'fone', obrigatorio: true };
     const e1 = validar(cel, lido.celular); if (e1) erros.celular = e1;
     if (!lido.zap) erros.zap = 'Escolha uma opção.';
     if (lido.zap === 'outro') { const e = validar(cel, lido.outroZap); if (e) erros.outroZap = e; }
     const e3 = validar({ id: 'telefone', tipo: 'fone' }, lido.telefone); if (e3) erros.telefone = e3;
-    const e4 = validar({ id: 'email', tipo: 'email', obrigatorio: emailObrigatorio }, lido.email); if (e4) erros.email = e4;
+    const e4 = validar({ id: 'email', tipo: 'email', obrigatorio: true }, lido.email); if (e4) erros.email = e4;
     if (Object.keys(erros).length) { E.form = lido; E.errosForm = erros; desenhar(); const p = raiz.querySelector('[aria-invalid="true"]'); if (p) p.focus(); return; }
     E.contato = { celular: dig(lido.celular), telefone: dig(lido.telefone), email: lido.email.toLowerCase(), zap: lido.zap, outroZap: lido.zap === 'outro' ? dig(lido.outroZap) : '' };
     if (E.atual) Object.assign(E.atual.contato, { celular: E.contato.celular, telefone: E.contato.telefone, email: E.contato.email });   // vira correção do cadastro no Klingo (se mudou)
@@ -500,10 +502,45 @@
       return el;
     });
     const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarNovo(form); } }, h('div', { class: 'ck-grade' }, campos));
+    form.addEventListener('input', (ev) => { if (['cpf', 'nascimento', 'celular'].includes(ev.target.name)) buscarCadastro(form); });
     return {
-      conteudo: [h('h1', {}, 'Primeira vez na clínica'), h('p', { class: 'sub' }, 'Preencha seus dados. A recepção usa para fazer o seu cadastro e falar com você.'), form],
+      conteudo: [h('h1', {}, 'Primeira vez na clínica'), h('p', { class: 'sub' }, 'Preencha seus dados. A recepção usa para fazer o seu cadastro e falar com você.'),
+        h('p', { class: 'ck-aviso', id: 'achou', role: 'status', hidden: !E.busca?.achou }, E.busca?.achou ? ACHOU : ''), form],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Voltar'), h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarNovo(form) }, 'Continuar')),
     };
+  }
+  // Com CPF, nascimento e celular preenchidos, procura o cadastro no Klingo (o servidor só entrega se CPF e nascimento conferirem) e completa SÓ o que está vazio.
+  // Não achou, ou deu erro: não diz nada (não revelar quem tem cadastro) e a pessoa continua digitando.
+  const ACHOU = 'Já temos um cadastro seu. Preenchemos o que encontramos: confira e corrija o que estiver errado.';
+  function preencher(form, id, v) { const el = form.elements[id]; el.value = v; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); }
+  async function buscarCadastro(form) {
+    const cpf = dig(form.elements.cpf.value), nasc = dataIso(form.elements.nascimento.value), cel = dig(form.elements.celular.value);
+    const chave = ehCpf(cpf) && nasc ? cpf + nasc : '';
+    if (E.busca && E.busca.chave !== chave) {   // mudou o CPF ou o nascimento: tira o que era da pessoa anterior (o que foi digitado fica)
+      for (const [id, v] of Object.entries(E.busca.postos)) if (form.elements[id].value === v) preencher(form, id, '');
+      E.busca = null; const a = raiz.querySelector('#achou'); if (a) a.hidden = true;
+    }
+    if (!chave || cel.length !== 11 || E.busca) return;
+    const busca = (E.busca = { chave, postos: {}, achou: false });
+    let cad;
+    try {
+      const r = await API.identificar({ cpf, nascimento: nasc });
+      if (!r.ok) return;
+      cad = await API.lerCadastro(r.sessao);
+    } catch (e) { return; }
+    if (E.busca !== busca || !form.isConnected) return;
+    const p = cad.pessoais || {}, c = cad.contato || {}, en = cad.endereco || {}, cv = cad.convenio || {};
+    const particular = /particular/i.test(cv.operadora || '');
+    const valores = { nome: p.nome, sexo: p.sexo, mae: p.mae, email: c.email, telefone: mostrar.fone(c.telefone || ''), cep: mostrar.cep(en.cep || ''), uf: en.uf, endereco: en.endereco, numero: en.numero,
+      complemento: en.complemento, bairro: en.bairro, cidade: en.cidade, usaConvenio: cv.operadora ? (particular ? 'particular' : 'sim') : '', convenio: particular ? '' : cv.operadora,
+      matricula: particular ? '' : cv.matricula, validade: particular ? '' : dataBr(cv.validade) };
+    for (const [id, v] of Object.entries(valores)) {
+      if (!v || form.elements[id].value.trim()) continue;
+      preencher(form, id, v);
+      busca.postos[id] = form.elements[id].value;
+    }
+    busca.achou = true;
+    const a = raiz.querySelector('#achou'); if (a) { a.textContent = ACHOU; a.hidden = false; }
   }
   function salvarNovo(form) {
     const lido = {}, erros = {};
@@ -774,7 +811,7 @@
   }
 
   function recomecar() {
-    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, dados: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false });
+    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, dados: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null });
     desenhar();
   }
 
