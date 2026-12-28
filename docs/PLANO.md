@@ -1,6 +1,6 @@
 # Plano do Checkin CSI
 
-Versão 1.2 — 28/12/2026 / Mudança: "Não sou paciente", fotos do pedido e da carteirinha e painel da recepção em `/painel` (§2.2; no ar em 28/12/2026). Relatório #15662 conferido: colunas nome, CPF e nascimento, 148 linhas, sem coluna de ativo/inativo: **quem está nele entra no painel**.
+Versão 1.2 — 28/12/2026 / Mudança: "Não sou paciente", fotos do pedido e da carteirinha e painel da recepção em `/painel` (§2.2; no ar em 28/12/2026). Relatório #15662 conferido: colunas nome, CPF e nascimento, 148 linhas, sem coluna de ativo/inativo. Desde a `checkin-painel` v2 **só entra quem tem o módulo "Recepção"** (coluna "Usuário - Módulos"; 44 linhas em 28/12/2026).
 Versão 1.1 — 21/12/2026 / Mudança: duas filas (com marcação e sem marcação), senha, contato com WhatsApp (§2.1; código pronto, banco NÃO aplicado).
 Versão 1.0 — 03/12/2026 / Mudança: primeira versão (planejamento e protótipo visual).
 
