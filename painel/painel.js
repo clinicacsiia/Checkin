@@ -1,6 +1,7 @@
 /*
  * FLUXOGRAMA: entrada (CPF + nascimento do funcionário; toques no painel) -> validação (a Edge Function confere no relatório #15662 do Klingo e a sessão em cada ação)
  *   -> lógica (lista as fichas a cada 20 s; pegar -> completar -> salvar -> concluir) -> saída (Edge Function checkin-painel).
+ * Versão 1.2 — 31/12/2026 / Mudança: data e hora na ficha, fotos maiores com botão Baixar e Copiar fica verde depois de usado.
  * Versão 1.0 — 28/12/2026 / Mudança: primeira versão.
  *
  * O navegador nunca vê o relatório. A sessão (8 h) fica só nesta aba (sessionStorage). Todo texto entra por textContent.
@@ -13,7 +14,7 @@
     ['cep', 'CEP'], ['endereco', 'Endereço'], ['numero', 'Número'], ['complemento', 'Complemento'], ['bairro', 'Bairro'], ['cidade', 'Cidade'], ['uf', 'UF'], ['convenio', 'Convênio'], ['matricula', 'Carteirinha nº'], ['validade', 'Validade'], ['marcacoes', 'Marcações nº'], ['assunto', 'Precisa de'], ['obs', 'Anotações da recepção']];
   const ASSUNTOS = { exame: 'Exame ou consulta (sem marcação)', marcar: 'Marcar exame ou consulta', resultado: 'Buscar resultado ou laudo', outro: 'Outro assunto' };
   const app = document.getElementById('app'), sair = document.getElementById('sair'), aviso = document.getElementById('aviso');
-  const E = { token: null, fichas: [], aberta: null, desenhada: '', fotos: new Map(), timer: null };
+  const E = { token: null, fichas: [], aberta: null, desenhada: '', fotos: new Map(), copiados: new Set(), timer: null };
 
   function h(tag, attrs, ...filhos) {
     const el = document.createElement(tag);
@@ -43,7 +44,7 @@
   // ---------- login ----------
   function encerrar(msg) {
     guardar(null); clearInterval(E.timer); E.fichas = []; E.aberta = null; E.desenhada = '';
-    E.fotos.clear(); sair.hidden = true; telaLogin(msg);
+    E.fotos.clear(); E.copiados.clear(); sair.hidden = true; telaLogin(msg);
   }
   const mascara = (inp, f) => inp.addEventListener('input', () => { inp.value = f(inp.value.replace(/\D/g, '')); });
   function telaLogin(msg) {
@@ -97,6 +98,29 @@
     E.fotos.set(arquivo, { url: r.url, vence: Date.now() + 240000 });
     return r.url;
   }
+  // Baixa o arquivo com um link novo a cada toque (o link do servidor vale 5 min). O nome do arquivo não leva dado do paciente.
+  async function baixar(f, arquivo, botao) {
+    botao.disabled = true;
+    try {
+      const blob = await (await fetch(await foto(f.id, arquivo))).blob();
+      const url = URL.createObjectURL(blob), nome = (f.senha ? `senha${f.senha}-` : '') + arquivo.split('/').pop();
+      const a = h('a', { href: url, download: nome }); document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) { avisar('Não deu para baixar.'); }
+    botao.disabled = false;
+  }
+  function botaoCopiar(f, k, rotulo, inp) {
+    const chave = `${f.id}:${k}`;
+    const bt = h('button', { type: 'button', onclick: () => navigator.clipboard.writeText(inp.value).then(() => { E.copiados.add(chave); pintar(); avisar(rotulo + ' copiado.'); }, () => avisar('Não deu para copiar.')) });
+    function pintar() {
+      const sim = E.copiados.has(chave);
+      bt.className = 'pn-bt ' + (sim ? 'copiado' : 'sec'); bt.textContent = sim ? '✓ Copiado' : 'Copiar';
+      bt.setAttribute('aria-label', (sim ? 'Copiado: ' : 'Copiar ') + rotulo);
+    }
+    inp.addEventListener('input', () => { E.copiados.delete(chave); pintar(); });   // mudou o texto: precisa copiar de novo
+    pintar();
+    return bt;
+  }
   function desenharDetalhe() {
     const alvo = document.getElementById('detalhe'); if (!alvo) return;
     const f = E.fichas.find((x) => x.id === E.aberta);
@@ -109,19 +133,19 @@
     const valor = (k) => (k === 'assunto' ? ASSUNTOS[f.dados[k]] || f.dados[k] || '' : k === 'nascimento' && f.dados[k] ? f.dados[k].split('-').reverse().join('/') : f.dados[k] || '');
     const campos = CAMPOS.filter(([k]) => f.dados[k] || (editavel && k !== 'marcacoes' && (f.tipo === 'nao_paciente' || k === 'obs'))).map(([k, rotulo]) => {
       const inp = h('input', { id: 'p-' + k, name: k, value: valor(k), readonly: !editavel || k === 'assunto', maxlength: 120 });
-      return h('div', { class: 'pn-campo' }, h('label', { for: 'p-' + k }, rotulo), inp,
-        h('button', { type: 'button', class: 'pn-bt sec', 'aria-label': 'Copiar ' + rotulo, onclick: () => navigator.clipboard.writeText(inp.value).then(() => avisar(rotulo + ' copiado.'), () => avisar('Não deu para copiar.')) }, 'Copiar'));
+      return h('div', { class: 'pn-campo' }, h('label', { for: 'p-' + k }, rotulo), inp, botaoCopiar(f, k, rotulo, inp));
     });
     const fotos = h('div', { class: 'pn-fotos' }, f.arquivos.map((c) => {
       const nome = c.includes('/documento') ? 'Documento principal' : c.includes('/pedido') ? 'Pedido médico' : 'Carteirinha';
+      const bt = h('button', { type: 'button', class: 'pn-bt', 'aria-label': 'Baixar ' + nome, onclick: () => baixar(f, c, bt) }, '⬇ Baixar');
       if (c.endsWith('.pdf')) {   // PDF assinado: a recepção abre o original e confere a assinatura
         const a = h('a', { class: 'pn-bt sec', target: '_blank', rel: 'noopener noreferrer' }, 'Abrir PDF');
         foto(f.id, c).then((u) => { a.href = u; }, () => { a.textContent = 'PDF não abriu'; });
-        return h('figure', {}, a, h('figcaption', {}, nome + ' (PDF)'));
+        return h('figure', {}, h('figcaption', {}, nome + ' (PDF)'), a, bt);
       }
       const img = h('img', { alt: nome });
       foto(f.id, c).then((u) => { img.src = u; img.addEventListener('click', () => window.open(u, '_blank', 'noopener,noreferrer')); }, () => { img.alt = nome + ' (não abriu)'; });
-      return h('figure', {}, img, h('figcaption', {}, nome));
+      return h('figure', {}, h('figcaption', {}, nome), img, bt);
     }));
     const lerCampos = () => Object.fromEntries([...alvo.querySelectorAll('.pn-campo input:not([readonly])')].map((i) => {
       const v = i.value.trim(), m = i.name === 'nascimento' && /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v);
@@ -129,6 +153,7 @@
     }));
     alvo.replaceChildren(h('section', { class: 'pn-cartao' },
       h('h1', {}, f.dados.nome), h('p', {}, situacao(f) + (f.senha ? ` · Senha ${f.senha}` : '')),
+      h('p', { class: 'pn-quando' }, `Enviada em ${hora(f.criada_em)}`),
       f.arquivos.length && f.status !== 'concluida' ? fotos : h('p', {}, 'Sem fotos.'),
       h('div', { class: 'pn-campos' }, campos),
       h('div', { class: 'pn-acoes' },

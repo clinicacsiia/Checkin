@@ -151,6 +151,12 @@ try {
   await page.getByText('Salvo.').waitFor();
   await page.locator('.pn-fotos img[src^="data:"]').waitFor();
   await page.getByRole('link', { name: 'Abrir PDF' }).waitFor();
+  assert.match(await page.locator('.pn-cartao').innerText(), /Senha 9[\s\S]*Enviada em 28\/12/);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copiar Nome', exact: true }).click();
+  await page.getByRole('button', { name: 'Copiado: Nome', exact: true }).waitFor();
+  const [baixado] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Baixar Pedido médico' }).first().click()]);
+  assert.equal(baixado.suggestedFilename(), 'senha9-pedido-1.jpg');
   await page.screenshot({ path: path.join(saida, 'painel.png'), fullPage: true });
   await page.getByRole('button', { name: 'Concluir' }).click();
   await page.getByText('Ficha concluída.').waitFor();
