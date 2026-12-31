@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 6.9 — 31/12/2026 / Mudança: confirmação curta (marcações, o que mudou e os arquivos anexados); saíram os quadros de contato e fila.
  * Versão 6.8 — 31/12/2026 / Mudança: o pedido médico aceita PDF (enviado sem alteração, para a assinatura digital continuar válida).
  * Versão 6.7 — 31/12/2026 / Mudança: ciência obrigatória no pedido médico (original, assinatura digital válida, análise da recepção).
  * Versão 6.6 — 31/12/2026 / Mudança: fotos uma de cada vez; quem é particular no cadastro não vê o passo da carteirinha.
@@ -27,7 +28,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231i';
+  const VERSAO = '20261231j';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -795,30 +796,26 @@
   }
 
   const cartao = (ic, titulo, ...filhos) => h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, ic), h('h2', {}, titulo)), ...filhos);
-  function tabelaContato() {
-    const c = E.contato, zap = c.zap === 'sim' ? mostrar.fone(c.celular) : c.zap === 'outro' ? mostrar.fone(c.outroZap) : 'não usa WhatsApp';
-    const lin = (rot, val) => h('tr', {}, h('td', {}, rot), h('td', {}, val ? h('b', {}, val) : h('span', { class: 'vazio' }, 'não informado')));
-    return h('table', { class: 'ck-dados' }, h('tbody', {}, lin('Celular', mostrar.fone(c.celular)), lin('WhatsApp', zap), lin('Telefone fixo', mostrar.fone(c.telefone)), lin('E-mail', c.email)));
-  }
-
+  // Só o que ainda não foi visto ou que a pessoa precisa conferir: marcações, o que mudou e o que vai anexado.
   function telaConfirmar() {
     if (faltando().length) { E.etapa = 'conferir'; return telaConferir(); }
     const a = alteracoes(), chaves = Object.keys(a);
     const resumo = chaves.length
-      ? h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, '✏️'), h('h2', {}, 'O que vai mudar no seu cadastro')),
+      ? cartao('✏️', 'O que vai mudar no seu cadastro',
         h('table', { class: 'ck-dados' }, h('tbody', {}, chaves.map((k) => { const { G, C } = campoDe(k); const antes = E.original[G.id][C.id];
-          return h('tr', {}, h('td', {}, C.rotulo), h('td', {}, h('span', { class: 'ck-antes' }, exibir(C, antes) || '(vazio)'), a[k] ? h('b', {}, exibir(C, a[k])) : h('span', { class: 'vazio' }, '(apagar)'))); }))))
-      : h('p', { class: 'ck-info' }, 'Nenhuma mudança no cadastro.');
-    const marc = h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('span', { class: 'ic', 'aria-hidden': 'true' }, '🩺'), h('h2', {}, 'Check-in')),
-      Object.keys(a).length && E.opcoes.grava !== 'direto' ? h('p', { class: 'ck-aviso' }, 'Suas correções não vão direto para o sistema: a recepção confere e atualiza com você.') : null,
-      E.escolhidas.size && E.opcoes.faz_checkin !== 'sim' ? h('p', { class: 'ck-aviso' }, 'A recepção registra a sua chegada: depois de confirmar, avise que você chegou.') : null,
-      E.escolhidas.size ? h('p', { class: 'ck-info' }, `${E.escolhidas.size} ${E.escolhidas.size === 1 ? 'marcação' : 'marcações'} de hoje.`) : h('p', { class: 'ck-info' }, 'Nenhuma marcação escolhida.'));
+          return h('tr', {}, h('td', {}, C.rotulo), h('td', {}, h('span', { class: 'ck-antes' }, exibir(C, antes) || '(vazio)'), a[k] ? h('b', {}, exibir(C, a[k])) : h('span', { class: 'vazio' }, '(apagar)'))); }))),
+        E.opcoes.grava !== 'direto' ? h('p', { class: 'ck-aviso' }, 'Suas correções não vão direto para o sistema: a recepção confere e atualiza com você.') : null)
+      : null;
+    const escolhidas = E.marcacoes.filter((m) => E.escolhidas.has(m.id));
+    const marc = cartao('🩺', 'Check-in',
+      escolhidas.length ? escolhidas.map((m) => h('p', { class: 'ck-info' }, h('b', {}, m.hora), ` · ${m.procedimento}`))
+        : h('p', { class: 'ck-info' }, filaOn() ? 'Sem marcação hoje: você entra na fila de quem não tem marcação.' : 'Nenhuma marcação escolhida.'),
+      escolhidas.length && E.opcoes.faz_checkin !== 'sim' ? h('p', { class: 'ck-aviso' }, 'A recepção registra a sua chegada: depois de confirmar, avise que você chegou.') : null);
+    const anexos = temFotos() ? [E.fotos.documento.length ? 'documento' : null, pedePedido() && !E.semPedido && E.fotos.pedido.length ? 'pedido médico' : null, !semCarteirinha() && E.fotos.carteirinha.length ? 'carteirinha' : null].filter(Boolean) : [];
     const aceite = h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', checked: E.aceite, onchange: (ev) => { E.aceite = ev.target.checked; desenhar(); } }),
       h('span', {}, 'Confirmo que sou o paciente (ou o responsável por ele) e que os dados estão corretos.'));
-    const fila = filaOn() ? [cartao('📱', 'Como falamos com você', tabelaContato()),
-      cartao('🚶', 'Fila', h('p', { class: 'ck-info' }, E.escolhidas.size ? 'Você vai entrar na fila de quem tem marcação.' : 'Você não escolheu marcação: vai entrar na fila de quem não tem marcação.'))] : [];
     return {
-      conteudo: [cena('confirmar', 'Desenho de um cartão antigo e um cartão novo, com uma seta entre eles'), h('h1', {}, 'Confirmar'), h('p', { class: 'sub' }, 'Confira o resumo antes de enviar.'), resumo, marc, temFotos() ? cartaoFotos() : null, ...fila, aceite, erroEl()],
+      conteudo: [h('h1', {}, 'Confirmar'), marc, resumo, anexos.length ? h('p', { class: 'ck-info' }, '📎 Vai junto: ' + anexos.join(', ') + '.') : null, aceite, erroEl()],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir(antesDeConfirmar()) }, 'Voltar'),
         h('button', { class: 'ck-bt verde', type: 'button', disabled: !E.aceite || E.ocupado, onclick: confirmar }, E.ocupado ? 'Enviando…' : 'Confirmar check-in')),
     };

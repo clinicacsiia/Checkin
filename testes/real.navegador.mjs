@@ -169,7 +169,7 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Corrigir Contato' }).count(), 0);
   await page.getByRole('button', { name: /Revisar e confirmar/ }).click();
   const conf2 = await lerTexto();
-  assert.match(conf2, /WhatsApp\s*\(71\) 97777-6666/); assert.match(conf2, /fila de quem tem marcação/);
+  assert.match(conf2, /08:20 · ULTRASSOM DE TESTE/); assert.doesNotMatch(conf2, /Como falamos com você|WhatsApp/, 'sem quadros repetidos');
   await page.getByRole('checkbox').check();
   respostaConfirmar = { gravados: ['contato.celular', 'contato.telefone', 'contato.email'], pendentes: [], checkin: [{ id: '7', ok: true }], checkin_desligado: false, fila: { tipo: 'com_marcacao', senha: 8, posicao: 3, a_frente: 2 } };
   await page.getByRole('button', { name: 'Confirmar check-in' }).click();
