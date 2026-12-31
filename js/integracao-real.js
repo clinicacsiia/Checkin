@@ -1,6 +1,8 @@
 /*
  * FLUXOGRAMA: entrada (chamadas de js/checkin.js) -> validação (nenhuma: quem valida é a Edge Function) -> lógica (POST na Edge Function checkin-klingo; o navegador
  *   NUNCA fala com o Klingo nem guarda o token dele) -> saída (respostas {ok, ...} descritas em cada função abaixo).
+ * Versão 5.2 — 31/12/2026 / Mudança: procurarCep (rua, cidade e UF no ViaCEP) para quem não sabe o CEP.
+ * Versão 5.1 — 31/12/2026 / Mudança: buscarCep (ViaCEP), a única chamada fora da Edge Function.
  * Versão 5.0 — 28/12/2026 / Mudança: acharFicha e completarFicha (quem já enviou não preenche de novo).
  * Versão 4.0 — 28/12/2026 / Mudança: enviarFicha ("não sou paciente") e enviarDocumentos (fotos).
  * Versão 3.0 — 21/12/2026 / Mudança: duas filas (estado().fila, entrarSemMarcacao, confirmar com contato e fila).
@@ -84,6 +86,24 @@
     async completarFicha({ cpf, nascimento, celular, email, fotos }) {
       try { const j = await chamar({ acao: 'ficha_completar', cpf, nascimento, celular, email, fotos }); return j.ok ? { ok: true } : { ok: false, motivo: j.motivo || 'erro' }; }
       catch (e) { return { ok: false, motivo: 'erro' }; }
+    },
+    /** Endereço pelo CEP no ViaCEP (serviço público). Só o CEP sai do aparelho. -> {endereco, bairro, cidade, uf} | null */
+    async buscarCep(cep) {
+      const corte = new AbortController(), t = setTimeout(() => corte.abort(), 5000);
+      try {
+        const j = await (await fetch('https://viacep.com.br/ws/' + cep + '/json/', { signal: corte.signal, referrerPolicy: 'no-referrer' })).json();
+        return j.erro ? null : { endereco: j.logradouro, bairro: j.bairro, cidade: j.localidade, uf: j.uf };
+      } catch (e) { return null; }
+      finally { clearTimeout(t); }
+    },
+    /** CEP pelo nome da rua (ViaCEP): só rua, cidade e UF saem do aparelho. -> [{cep, endereco, complemento, bairro, cidade, uf}] | null (falhou) */
+    async procurarCep({ uf, cidade, rua }) {
+      const corte = new AbortController(), t = setTimeout(() => corte.abort(), 8000);
+      try {
+        const j = await (await fetch(`https://viacep.com.br/ws/${encodeURIComponent(uf)}/${encodeURIComponent(cidade)}/${encodeURIComponent(rua)}/json/`, { signal: corte.signal, referrerPolicy: 'no-referrer' })).json();
+        return Array.isArray(j) ? j.map((x) => ({ cep: x.cep, endereco: x.logradouro, complemento: x.complemento, bairro: x.bairro, cidade: x.localidade, uf: x.uf })) : null;
+      } catch (e) { return null; }
+      finally { clearTimeout(t); }
     },
     /** Fotos de quem já é paciente (antes do confirmar, com a sessão aberta). -> {ok} */
     async enviarDocumentos(sessao, { marcacoes, contato, fotos }) {

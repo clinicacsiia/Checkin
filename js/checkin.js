@@ -3,6 +3,8 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 7.2 — 31/12/2026 / Mudança: "Não sei meu CEP" procura pelo nome da rua (o bairro ajuda a filtrar).
+ * Versão 7.1 — 31/12/2026 / Mudança: cadastro de primeira vez em 4 passos curtos; endereço pelo CEP; CPF e nascimento não se repetem; o resumo mostra "Feminino" no lugar de "F".
  * Versão 7.0 — 31/12/2026 / Mudança: a tela da senha não mostra mais a posição na fila (quem espera sem ter feito check-in não entra na conta).
  * Versão 6.9 — 31/12/2026 / Mudança: confirmação curta (marcações, o que mudou e os arquivos anexados); saíram os quadros de contato e fila.
  * Versão 6.8 — 31/12/2026 / Mudança: o pedido médico aceita PDF (enviado sem alteração, para a assinatura digital continuar válida).
@@ -29,7 +31,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231k';
+  const VERSAO = '20261231m';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -134,7 +136,6 @@
   const seguirParaConfirmar = () => { E.fotoPasso = 0; ir(pedeFotos() ? 'fotos' : 'confirmar'); };
   const NOMES = { antes: 'Identificação', jaEnviada: 'Já recebemos', novo: 'Seu cadastro', fotos: 'Fotos', identificacao: 'Identificação', quem: 'Quem vai ser atendido', marcacoes: 'Marcações de hoje', contato: 'Contato', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
   const ASSUNTOS = [['exame', 'Fazer um exame ou consulta (sem marcação)'], ['marcar', 'Marcar um exame ou consulta'], ['resultado', 'Buscar resultado ou laudo'], ['outro', 'Outro assunto']];
-  const assuntoTxt = (cod) => (ASSUNTOS.find((a) => a[0] === cod) || [0, ''])[1];
   const NOME_FILA = { com_marcacao: 'Fila de quem tem marcação', sem_marcacao: 'Fila de quem não tem marcação' };
   const valorForm = (id, padrao) => (E.form && id in E.form ? E.form[id] : padrao);
 
@@ -440,24 +441,32 @@
   const whatsappFinal = () => (E.contato.zap === 'sim' ? E.contato.celular : E.contato.zap === 'outro' ? E.contato.outroZap : '');
   const contatoParaApi = () => (filaOn() && E.contato ? { celular: E.contato.celular, telefone: E.contato.telefone, email: E.contato.email, whatsapp: whatsappFinal() } : undefined);
 
-  function telaContato() {
-    iniciarContato();
-    const c = E.contato, er = E.errosForm || {};
-    const zap = valorForm('zap', c.zap);
-    // O normal é o celular ser o WhatsApp: a pessoa só marca quando não for.
+  // O normal é o celular ser o WhatsApp: a pessoa só marca quando não for.
+  function marcasZap(zap) {
     const marca = (valor, texto) => h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', id: 'f-zap-' + valor, name: 'zap-' + valor, checked: zap === valor,
       onchange: (ev) => {
         if (ev.target.checked) { const par = raiz.querySelector('#f-zap-' + (valor === 'outro' ? 'nao' : 'outro')); if (par) par.checked = false; }
         const o = raiz.querySelector('#c-outroZap'); if (o) o.hidden = !raiz.querySelector('#f-zap-outro').checked;
       } }), h('span', {}, texto));
-    // Telefone fixo quase ninguém usa: só aparece se o cadastro já tiver um ou se a pessoa pedir.
-    const fixo = valorForm('telefone', mostrar.fone(c.telefone));
-    const campoFixo = campoTexto({ id: 'telefone', rotulo: 'Outro telefone', largo: true, oculto: !fixo && !er.telefone, inputmode: 'tel', mascara: 'fone', valor: fixo, erro: er.telefone });
-    const addFixo = fixo || er.telefone ? null : h('button', { class: 'ck-link', type: 'button', onclick: (ev) => { campoFixo.hidden = false; ev.target.hidden = true; campoFixo.querySelector('input').focus(); } }, 'Adicionar outro telefone');
+    return h('div', { class: 'ck-marcas' }, marca('outro', 'Meu WhatsApp é outro número'), marca('nao', 'Não uso WhatsApp'));
+  }
+  const zapMarcado = (form) => (form.elements['zap-outro'].checked ? 'outro' : form.elements['zap-nao'].checked ? 'nao' : 'sim');
+  // Telefone fixo quase ninguém usa: só aparece se já houver um ou se a pessoa pedir.
+  function outroTelefone(valor, erro) {
+    const campo = campoTexto({ id: 'telefone', rotulo: 'Outro telefone', largo: true, oculto: !valor && !erro, inputmode: 'tel', mascara: 'fone', valor, erro });
+    const link = valor || erro ? null : h('button', { class: 'ck-link', type: 'button', onclick: (ev) => { campo.hidden = false; ev.target.hidden = true; campo.querySelector('input').focus(); } }, 'Adicionar outro telefone');
+    return [campo, link];
+  }
+
+  function telaContato() {
+    iniciarContato();
+    const c = E.contato, er = E.errosForm || {};
+    const zap = valorForm('zap', c.zap);
+    const [campoFixo, addFixo] = outroTelefone(valorForm('telefone', mostrar.fone(c.telefone)), er.telefone);
     const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarContato(form); } },
       h('div', { class: 'ck-grade' },
         campoTexto({ id: 'celular', rotulo: 'Celular (WhatsApp)', largo: true, inputmode: 'tel', mascara: 'fone', autocomplete: 'tel', placeholder: '(71) 99999-9999', valor: valorForm('celular', mostrar.fone(c.celular)), erro: er.celular }),
-        h('div', { class: 'ck-marcas' }, marca('outro', 'Meu WhatsApp é outro número'), marca('nao', 'Não uso WhatsApp')),
+        marcasZap(zap),
         campoTexto({ id: 'outroZap', rotulo: 'Número do WhatsApp', largo: true, oculto: zap !== 'outro', inputmode: 'tel', mascara: 'fone', placeholder: '(71) 99999-9999', valor: valorForm('outroZap', mostrar.fone(c.outroZap)), erro: er.outroZap }),
         campoTexto({ id: 'email', rotulo: 'E-mail', largo: true, type: 'email', inputmode: 'email', autocomplete: 'email', placeholder: 'nome@exemplo.com', valor: valorForm('email', c.email), erro: er.email }),
         campoFixo, addFixo));
@@ -471,7 +480,7 @@
 
   function salvarContato(form) {
     const v = (id) => String(form.elements[id]?.value || '').trim();
-    const lido = { celular: v('celular'), zap: form.elements['zap-outro'].checked ? 'outro' : form.elements['zap-nao'].checked ? 'nao' : 'sim', outroZap: v('outroZap'), telefone: v('telefone'), email: v('email') };
+    const lido = { celular: v('celular'), zap: zapMarcado(form), outroZap: v('outroZap'), telefone: v('telefone'), email: v('email') };
     const erros = {};
     const cel = { id: 'celular', tipo: 'fone', obrigatorio: true };
     const e1 = validar(cel, lido.celular); if (e1) erros.celular = e1;
@@ -491,7 +500,7 @@
     const r = await API.acharFicha({ cpf, nascimento: nasc });
     E.ocupado = false; E.tipo = 'novo'; E.aceite = false; E.form = null; E.errosForm = null; E.sessao = null; E.filhos = [];
     E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false; E.particularCadastro = false; E.cientePedido = false;
-    E.busca = { chave: cpf + nasc, postos: {}, achou: false };   // não repete a mesma consulta no formulário
+    E.novoPasso = 0; E.cepPostos = {};
     if (r.achou) { E.ja = { cpf, nascimento: nasc, senha: r.senha, celular: '', email: '', enviado: false }; return ir('jaEnviada'); }
     E.novo = { ...(E.novo?.cpf === cpf ? E.novo : {}), cpf, nascimento: nasc };
     ir('novo');
@@ -529,107 +538,170 @@
     desenhar();
   }
   const CAMPOS_NOVO = [
-    { id: 'nome', rotulo: 'Nome completo', largo: true, max: 120, autocomplete: 'name', obrigatorio: true },
-    { id: 'cpf', rotulo: 'CPF', tipo: 'cpf', obrigatorio: true },
-    { id: 'nascimento', rotulo: 'Data de nascimento', tipo: 'data', obrigatorio: true },
-    { id: 'sexo', rotulo: 'Sexo', opcoes: [['F', 'Feminino'], ['M', 'Masculino']], obrigatorio: true },
-    { id: 'mae', rotulo: 'Nome da mãe', largo: true, max: 120 },
-    { id: 'celular', rotulo: 'Celular', tipo: 'fone', autocomplete: 'tel', obrigatorio: true },
-    { id: 'zap', rotulo: 'Esse celular tem WhatsApp?', opcoes: [['sim', 'Sim'], ['nao', 'Não']], obrigatorio: true },
-    { id: 'telefone', rotulo: 'Outro telefone (se tiver)', tipo: 'fone' },
-    { id: 'email', rotulo: 'E-mail', tipo: 'email', largo: true, autocomplete: 'email', obrigatorio: true },
-    { id: 'cep', rotulo: 'CEP', tipo: 'cep', autocomplete: 'postal-code', obrigatorio: true },
-    { id: 'uf', rotulo: 'UF', opcoes: UFS.map((u) => [u, u]), obrigatorio: true },
-    { id: 'endereco', rotulo: 'Endereço (rua, avenida…)', largo: true, max: 120, obrigatorio: true },
-    { id: 'numero', rotulo: 'Número', max: 10, obrigatorio: true },
-    { id: 'complemento', rotulo: 'Complemento', max: 60 },
-    { id: 'bairro', rotulo: 'Bairro', max: 60, obrigatorio: true },
-    { id: 'cidade', rotulo: 'Cidade', max: 60, obrigatorio: true },
-    { id: 'assunto', rotulo: 'O que você precisa?', opcoes: ASSUNTOS, largo: true, obrigatorio: true },
-    { id: 'usaConvenio', rotulo: 'Vai usar convênio?', opcoes: [['sim', 'Sim, tenho convênio'], ['particular', 'Não, é particular']], largo: true, obrigatorio: true },
-    { id: 'convenio', rotulo: 'Nome do convênio', largo: true, max: 60, soConvenio: true, obrigatorio: true },
-    { id: 'matricula', rotulo: 'Número da carteirinha', max: 30, soConvenio: true },
-    { id: 'validade', rotulo: 'Validade da carteirinha', tipo: 'data', soConvenio: true },
+    { id: 'nome', passo: 0, rotulo: 'Nome completo', largo: true, max: 120, autocomplete: 'name', obrigatorio: true },
+    { id: 'cpf', rotulo: 'CPF', tipo: 'cpf' },                          // vêm da primeira tela: só aparecem no resumo
+    { id: 'nascimento', rotulo: 'Data de nascimento', tipo: 'data' },
+    { id: 'sexo', passo: 0, rotulo: 'Sexo', opcoes: [['F', 'Feminino'], ['M', 'Masculino']], largo: true, obrigatorio: true },
+    { id: 'mae', passo: 0, rotulo: 'Nome da mãe', largo: true, max: 120 },
+    { id: 'celular', passo: 1, rotulo: 'Celular', tipo: 'fone', obrigatorio: true },
+    { id: 'outroZap', passo: 1, rotulo: 'WhatsApp', tipo: 'fone' },
+    { id: 'email', passo: 1, rotulo: 'E-mail', tipo: 'email', obrigatorio: true },
+    { id: 'telefone', passo: 1, rotulo: 'Outro telefone', tipo: 'fone' },
+    { id: 'cep', passo: 2, rotulo: 'CEP', tipo: 'cep', autocomplete: 'postal-code', largo: true, obrigatorio: true },
+    { id: 'numero', passo: 2, rotulo: 'Número', max: 10, obrigatorio: true },
+    { id: 'complemento', passo: 2, rotulo: 'Complemento (se tiver)', max: 60 },
+    { id: 'endereco', passo: 2, rotulo: 'Endereço (rua, avenida…)', largo: true, max: 120, obrigatorio: true, doCep: true },
+    { id: 'bairro', passo: 2, rotulo: 'Bairro', max: 60, obrigatorio: true, doCep: true },
+    { id: 'cidade', passo: 2, rotulo: 'Cidade', max: 60, obrigatorio: true, doCep: true },
+    { id: 'uf', passo: 2, rotulo: 'UF', opcoes: UFS.map((u) => [u, u]), obrigatorio: true, doCep: true },
+    { id: 'assunto', passo: 3, rotulo: 'O que você precisa?', opcoes: ASSUNTOS, largo: true, obrigatorio: true },
+    { id: 'usaConvenio', passo: 3, rotulo: 'Vai usar convênio?', opcoes: [['sim', 'Sim, tenho convênio'], ['particular', 'Não, é particular']], largo: true, obrigatorio: true },
+    { id: 'convenio', passo: 3, rotulo: 'Nome do convênio', largo: true, max: 60, soConvenio: true, obrigatorio: true },
+    { id: 'matricula', passo: 3, rotulo: 'Número da carteirinha', max: 30, soConvenio: true },
+    { id: 'validade', passo: 3, rotulo: 'Validade da carteirinha', tipo: 'data', soConvenio: true },
   ];
+  const PASSOS_NOVO = ['Quem é você?', 'Como falamos com você?', 'Onde você mora?', 'Convênio e motivo'];
+  const limpoNovo = (C, v) => (['cpf', 'fone', 'cep'].includes(C.tipo) ? dig(v) : C.tipo === 'data' ? dataIso(v) : C.tipo === 'email' ? v.toLowerCase() : C.opcoes ? v : v.toUpperCase());
+
   function telaNovo() {
-    const er = E.errosForm || {}, d = E.novo || {};
-    const bruto = (C) => valorForm(C.id, C.id === 'zap' ? (d.zap || '') : C.tipo === 'data' ? dataBr(d[C.id]) : mostrar[C.tipo] ? mostrar[C.tipo](d[C.id] || '') : C.id === 'convenio' && d.usaConvenio === 'particular' ? '' : d[C.id] || '');
-    const usa = valorForm('usaConvenio', d.usaConvenio || '');
-    const campos = CAMPOS_NOVO.map((C) => {
+    const er = E.errosForm || {}, d = E.novo || {}, passo = E.novoPasso || 0;
+    const bruto = (C) => valorForm(C.id, C.tipo === 'data' ? dataBr(d[C.id]) : mostrar[C.tipo] ? mostrar[C.tipo](d[C.id] || '') : C.id === 'convenio' && d.usaConvenio === 'particular' ? '' : d[C.id] || '');
+    const usa = valorForm('usaConvenio', d.usaConvenio || ''), zap = valorForm('zap', d.zap || 'sim');
+    const campo = (C) => {
       const el = C.opcoes
         ? campoSelect({ id: C.id, rotulo: C.rotulo, largo: C.largo, opcoes: C.opcoes, valor: bruto(C), erro: er[C.id],
           aoMudar: C.id === 'usaConvenio' ? (v) => CAMPOS_NOVO.filter((x) => x.soConvenio).forEach((x) => { raiz.querySelector('#c-' + x.id).hidden = v !== 'sim'; }) : null })
         : campoTexto({ id: C.id, rotulo: C.rotulo, largo: C.largo, max: C.max, autocomplete: C.autocomplete, valor: bruto(C), erro: er[C.id], type: C.tipo === 'email' ? 'email' : 'text',
-          mascara: ['cpf', 'data', 'fone', 'cep'].includes(C.tipo) ? C.tipo : null, inputmode: { cpf: 'numeric', data: 'numeric', cep: 'numeric', fone: 'tel', email: 'email' }[C.tipo] });
+          mascara: ['data', 'fone', 'cep'].includes(C.tipo) ? C.tipo : null, inputmode: { data: 'numeric', cep: 'numeric', fone: 'tel', email: 'email' }[C.tipo] });
       if (C.soConvenio) el.hidden = usa !== 'sim';
       return el;
-    });
+    };
+    const porId = (id) => campo(CAMPOS_NOVO.find((C) => C.id === id));
+    let campos;
+    if (passo === 1) {
+      const [fixo, add] = outroTelefone(valorForm('telefone', mostrar.fone(d.telefone || '')), er.telefone);
+      campos = [campoTexto({ id: 'celular', rotulo: 'Celular (WhatsApp)', largo: true, inputmode: 'tel', mascara: 'fone', autocomplete: 'tel', placeholder: '(71) 99999-9999', valor: valorForm('celular', mostrar.fone(d.celular || '')), erro: er.celular }),
+        marcasZap(zap),
+        campoTexto({ id: 'outroZap', rotulo: 'Número do WhatsApp', largo: true, oculto: zap !== 'outro', inputmode: 'tel', mascara: 'fone', valor: valorForm('outroZap', mostrar.fone(d.outroZap || '')), erro: er.outroZap }),
+        porId('email'), fixo, add];
+    } else {
+      campos = CAMPOS_NOVO.filter((C) => C.passo === passo).map(campo);
+      if (passo === 2) campos.splice(1, 0, ...acharCep());   // logo abaixo do CEP
+    }
     const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarNovo(form); } }, h('div', { class: 'ck-grade' }, campos));
-    form.addEventListener('input', (ev) => { if (['cpf', 'nascimento', 'celular'].includes(ev.target.name)) buscarCadastro(form); });
+    if (passo === 2) ligarCep(form, er);
     return {
-      conteudo: [h('h1', {}, 'Primeira vez na clínica'), h('p', { class: 'sub' }, 'Não achamos cadastro com esse CPF e essa data de nascimento. Preencha seus dados para a recepção fazer o seu cadastro.'),
-        h('p', { class: 'ck-info' }, `Já veio aqui antes? Toque em Voltar e confira o CPF e a data (${dataBr(d.nascimento)}).`),
-        h('p', { class: 'ck-aviso', id: 'achou', role: 'status', hidden: !E.busca?.achou }, E.busca?.achou ? ACHOU : ''), form],
-      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('inicio') }, 'Voltar'), h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarNovo(form) }, 'Continuar')),
+      conteudo: [h('h1', {}, PASSOS_NOVO[passo]), h('p', { class: 'sub' }, `${passo + 1} de ${PASSOS_NOVO.length}. ` + (passo ? '' : 'É sua primeira vez aqui: a recepção usa estes dados para fazer o seu cadastro.')),
+        passo ? null : h('p', { class: 'ck-info' }, `Já veio aqui antes? Toque em Voltar e confira o CPF e a data (${dataBr(d.nascimento)}).`),
+        form],
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => voltarNovo(form) }, 'Voltar'), h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarNovo(form) }, 'Continuar')),
     };
   }
-  // Com CPF, nascimento e celular preenchidos, procura o cadastro no Klingo (o servidor só entrega se CPF e nascimento conferirem) e completa SÓ o que está vazio.
-  // Não achou, ou deu erro: não diz nada (não revelar quem tem cadastro) e a pessoa continua digitando.
-  const ACHOU = 'Já temos um cadastro seu. Preenchemos o que encontramos: confira e corrija o que estiver errado.';
-  function preencher(form, id, v) { const el = form.elements[id]; el.value = v; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); }
-  async function buscarCadastro(form) {
-    const cpf = dig(form.elements.cpf.value), nasc = dataIso(form.elements.nascimento.value), cel = dig(form.elements.celular.value);
-    const chave = ehCpf(cpf) && nasc ? cpf + nasc : '';
-    if (E.busca && E.busca.chave !== chave) {   // mudou o CPF ou o nascimento: tira o que era da pessoa anterior (o que foi digitado fica)
-      for (const [id, v] of Object.entries(E.busca.postos)) if (form.elements[id].value === v) preencher(form, id, '');
-      E.busca = null; const a = raiz.querySelector('#achou'); if (a) a.hidden = true;
+
+  // Rua, bairro, cidade e UF só aparecem depois do CEP, já preenchidos (ou vazios, se o CEP não for achado). O que a pessoa digitou não é trocado.
+  function ligarCep(form, er) {
+    const doCep = CAMPOS_NOVO.filter((C) => C.doCep);
+    const mostrarResto = (sim) => doCep.forEach((C) => { form.querySelector('#c-' + C.id).hidden = !sim; });
+    mostrarResto(doCep.some((C) => form.elements[C.id].value || er[C.id]));
+    let pedido = '';
+    form.elements.cep.addEventListener('input', async () => {
+      const cep = dig(form.elements.cep.value);
+      if (cep.length !== 8 || cep === pedido) return;
+      pedido = cep;
+      const r = API.buscarCep ? await API.buscarCep(cep) : null;
+      if (!form.isConnected || dig(form.elements.cep.value) !== cep) return;
+      for (const C of doCep) {
+        const el = form.elements[C.id];
+        if (el.value && el.value !== E.cepPostos[C.id]) continue;
+        el.value = E.cepPostos[C.id] = String((r && r[C.id]) || '').toUpperCase();
+      }
+      mostrarResto(true);
+    });
+  }
+
+  // Não sabe o CEP: procura pelo nome da rua (o ViaCEP não busca só por bairro; o bairro serve para filtrar) e a pessoa escolhe na lista.
+  const semAcento = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  function acharCep() {
+    const d = E.novo || {};
+    const rua = campoTexto({ id: 'buscaRua', rotulo: 'Nome da rua ou avenida', largo: true, max: 80 });
+    const bairro = campoTexto({ id: 'buscaBairro', rotulo: 'Bairro (ajuda a achar)', largo: true, max: 60 });
+    const cidade = campoTexto({ id: 'buscaCidade', rotulo: 'Cidade', max: 60, valor: d.cidade || 'SALVADOR' });
+    const uf = campoSelect({ id: 'buscaUf', rotulo: 'UF', opcoes: UFS.map((u) => [u, u]), valor: d.uf || 'BA' });
+    const aviso = h('p', { class: 'ck-info', role: 'status' }), lista = h('div', { class: 'ck-lista' });
+    const bt = h('button', { class: 'ck-bt sec', type: 'button', onclick: () => procurar() }, 'Procurar');
+    const painel = h('div', { class: 'ck-busca-cep', hidden: true }, h('div', { class: 'ck-grade' }, rua, bairro, cidade, uf), bt, aviso, lista);
+    painel.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') { ev.preventDefault(); procurar(); } });
+    const abrir = h('button', { class: 'ck-link', type: 'button', 'aria-expanded': 'false', onclick: () => { painel.hidden = !painel.hidden; abrir.setAttribute('aria-expanded', String(!painel.hidden)); if (!painel.hidden) rua.querySelector('input').focus(); } }, 'Não sei meu CEP');
+    const valor = (el) => el.querySelector('input, select').value.trim();
+    function escolher(r) {
+      const form = painel.closest('form');
+      form.elements.cep.value = mostrar.cep(r.cep);
+      form.querySelector('#c-cep .msg')?.remove(); form.querySelector('#c-cep').removeAttribute('data-erro'); form.elements.cep.removeAttribute('aria-invalid');
+      for (const C of CAMPOS_NOVO.filter((x) => x.doCep)) { form.elements[C.id].value = E.cepPostos[C.id] = String(r[C.id] || '').toUpperCase(); form.querySelector('#c-' + C.id).hidden = false; }
+      painel.hidden = true; abrir.setAttribute('aria-expanded', 'false');
+      form.elements.numero.focus();
     }
-    if (!chave || cel.length !== 11 || E.busca) return;
-    const busca = (E.busca = { chave, postos: {}, achou: false });
-    let cad;
-    try {
-      const r = await API.identificar({ cpf, nascimento: nasc });
-      if (!r.ok) return;
-      cad = await API.lerCadastro(r.sessao);
-    } catch (e) { return; }
-    if (E.busca !== busca || !form.isConnected) return;
-    const p = cad.pessoais || {}, c = cad.contato || {}, en = cad.endereco || {}, cv = cad.convenio || {};
-    const particular = /particular/i.test(cv.operadora || '');
-    const valores = { nome: p.nome, sexo: p.sexo, mae: p.mae, email: c.email, telefone: mostrar.fone(c.telefone || ''), cep: mostrar.cep(en.cep || ''), uf: en.uf, endereco: en.endereco, numero: en.numero,
-      complemento: en.complemento, bairro: en.bairro, cidade: en.cidade, usaConvenio: cv.operadora ? (particular ? 'particular' : 'sim') : '', convenio: particular ? '' : cv.operadora,
-      matricula: particular ? '' : cv.matricula, validade: particular ? '' : dataBr(cv.validade) };
-    for (const [id, v] of Object.entries(valores)) {
-      if (!v || form.elements[id].value.trim()) continue;
-      preencher(form, id, v);
-      busca.postos[id] = form.elements[id].value;
+    async function procurar() {
+      const q = { rua: valor(rua), cidade: valor(cidade), uf: valor(uf) };
+      lista.replaceChildren();
+      if (q.rua.length < 3 || q.cidade.length < 3 || !q.uf) { aviso.textContent = 'Digite a rua (3 letras ou mais), a cidade e a UF.'; return; }
+      aviso.textContent = 'Procurando…'; bt.disabled = true;
+      const achados = API.procurarCep ? await API.procurarCep(q) : null;
+      bt.disabled = false;
+      if (!painel.isConnected) return;
+      const b = semAcento(valor(bairro)), doBairro = b ? (achados || []).filter((r) => semAcento(r.bairro).includes(b)) : [];
+      const opcoes = (doBairro.length ? doBairro : achados || []).slice(0, 10);
+      aviso.textContent = !achados ? 'A busca não respondeu. Tente de novo ou pergunte o CEP na recepção.'
+        : !opcoes.length ? 'Não achamos essa rua. Confira o nome ou pergunte o CEP na recepção.'
+        : b && !doBairro.length ? 'Não achamos nesse bairro. Veja se é um destes:' : 'Toque no seu endereço:';
+      lista.replaceChildren(...opcoes.map((r) => h('button', { class: 'ck-op', type: 'button', onclick: () => escolher(r) },
+        h('span', { class: 'tx' }, h('b', {}, r.endereco), h('small', {}, [r.bairro, r.complemento, 'CEP ' + mostrar.cep(r.cep)].filter(Boolean).join(' · '))))));
     }
-    busca.achou = true;
-    const a = raiz.querySelector('#achou'); if (a) { a.textContent = ACHOU; a.hidden = false; }
+    return [abrir, painel];
+  }
+
+  // Lê o passo da tela (sem validar).
+  function lerPasso(form) {
+    const lido = {};
+    for (const C of CAMPOS_NOVO) if (C.passo === (E.novoPasso || 0) && form.elements[C.id]) lido[C.id] = String(form.elements[C.id].value || '').trim();
+    if (form.elements['zap-outro']) lido.zap = zapMarcado(form);
+    return lido;
+  }
+  function guardar(lido) {
+    for (const C of CAMPOS_NOVO) if (C.id in lido) E.novo[C.id] = limpoNovo(C, lido[C.id]);
+    if (lido.zap) E.novo.zap = lido.zap;
+  }
+  function voltarNovo(form) {
+    guardar(lerPasso(form));
+    E.form = null; E.errosForm = null;
+    if (!E.novoPasso) return ir('inicio');
+    E.novoPasso -= 1; ir('novo');
   }
   function salvarNovo(form) {
-    const lido = {}, erros = {};
-    for (const C of CAMPOS_NOVO) lido[C.id] = String(form.elements[C.id].value || '').trim();
+    const lido = lerPasso(form), erros = {};
     for (const C of CAMPOS_NOVO) {
-      if (C.soConvenio && lido.usaConvenio !== 'sim') continue;
+      if (!(C.id in lido) || (C.soConvenio && lido.usaConvenio !== 'sim') || (C.id === 'outroZap' && lido.zap !== 'outro')) continue;
       const v = lido[C.id];
-      const e = !v ? (C.obrigatorio ? (C.opcoes ? 'Escolha uma opção.' : 'Campo obrigatório.') : '')
+      const e = !v ? (C.obrigatorio || C.id === 'outroZap' ? (C.opcoes ? 'Escolha uma opção.' : 'Campo obrigatório.') : '')
         : C.id === 'nome' ? (v.split(/\s+/).filter((x) => x.length > 1).length < 2 ? 'Digite nome e sobrenome.' : '')
-        : C.tipo === 'cpf' ? (ehCpf(v) ? '' : 'Confira o CPF.')
-        : C.tipo === 'data' && C.id === 'nascimento' ? (dataIso(v) && dataIso(v) <= hojeIso() ? '' : 'Data assim: 20/05/1990.')
-        : validar({ id: C.id, tipo: C.tipo }, v);
+        : validar({ id: C.id === 'outroZap' ? 'celular' : C.id, tipo: C.tipo }, v);
       if (e) erros[C.id] = e;
     }
     if (Object.keys(erros).length) { E.form = lido; E.errosForm = erros; desenhar(); const p = raiz.querySelector('[aria-invalid="true"]'); if (p) p.focus(); return; }
-    const d = {};
-    for (const C of CAMPOS_NOVO) d[C.id] = ['cpf', 'fone', 'cep'].includes(C.tipo) ? dig(lido[C.id]) : C.tipo === 'data' ? dataIso(lido[C.id]) : C.tipo === 'email' ? lido[C.id].toLowerCase() : C.opcoes ? lido[C.id] : lido[C.id].toUpperCase();
+    guardar(lido);
+    E.form = null; E.errosForm = null;
+    if ((E.novoPasso || 0) < PASSOS_NOVO.length - 1) { E.novoPasso = (E.novoPasso || 0) + 1; return ir('novo'); }
+    const d = E.novo;
     if (d.usaConvenio !== 'sim') Object.assign(d, { convenio: 'PARTICULAR', matricula: '', validade: '' });
-    d.whatsapp = d.zap === 'sim' ? d.celular : '';
-    E.novo = d; E.form = null; E.errosForm = null; seguirParaConfirmar();
+    if (d.zap !== 'outro') d.outroZap = '';
+    d.whatsapp = d.zap === 'sim' ? d.celular : d.outroZap;
+    seguirParaConfirmar();
   }
   function telaConfirmarNovo() {
     const d = E.novo;
-    const lin = (C) => { const v = d[C.id]; if (!v || ['zap', 'usaConvenio'].includes(C.id)) return null;
-      return h('tr', {}, h('td', {}, C.rotulo), h('td', {}, h('b', {}, C.id === 'assunto' ? assuntoTxt(v) : C.tipo ? (mostrar[C.tipo] ? mostrar[C.tipo](v) : v) : v))); };
+    const lin = (C) => { const v = d[C.id]; if (!v || C.id === 'usaConvenio') return null;
+      const texto = C.opcoes ? (C.opcoes.find((o) => o[0] === v) || [v, v])[1] : mostrar[C.tipo] ? mostrar[C.tipo](v) : v;
+      return h('tr', {}, h('td', {}, C.rotulo), h('td', {}, h('b', {}, texto))); };
     const aceite = h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', checked: E.aceite, onchange: (ev) => { E.aceite = ev.target.checked; desenhar(); } }),
       h('span', {}, 'Confirmo que os dados estão corretos e autorizo a CSI a usá-los, com as fotos, para o meu cadastro e atendimento.'));
     return {
@@ -902,7 +974,7 @@
   }
 
   function recomecar() {
-    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, particularCadastro: false, fotoPasso: 0, cientePedido: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null, ja: null, verTudo: false });
+    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, particularCadastro: false, fotoPasso: 0, cientePedido: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, novoPasso: 0, cepPostos: {}, ja: null, verTudo: false });
     desenhar();
   }
 

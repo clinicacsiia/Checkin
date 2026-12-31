@@ -14,6 +14,7 @@ const erros = [];
 page.on('pageerror', (e) => erros.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') erros.push(m.text()); });
 page.on('dialog', (d) => d.accept());
+await page.route('**/viacep.com.br/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(route.request().url().includes('/ws/BA/') ? [{ cep: '40010-000', logradouro: 'Rua Achada', bairro: 'Comércio', localidade: 'Salvador', uf: 'BA' }, { cep: '40020-000', logradouro: 'Rua Achada', bairro: 'Barra', localidade: 'Salvador', uf: 'BA' }] : { logradouro: 'Rua do CEP', bairro: 'Centro', localidade: 'Salvador', uf: 'BA' }) }));
 const json = (route, o) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(o) });
 let ficha = null, completou = null;
 await page.route('**/functions/v1/checkin-klingo', (route) => {
@@ -51,28 +52,39 @@ try {
   await page.getByText('Atualização enviada').waitFor();
   assert.equal(completou.fotos.documento.length, 1); assert.equal(completou.nascimento, '1970-01-01'); assert.equal(completou.email, 'novo@exemplo.com');
   await page.getByRole('button', { name: 'Concluir' }).click();
-  // primeira vez: não achado, cai sozinho no cadastro com CPF e nascimento preenchidos
+  // primeira vez: não achado, cai sozinho no cadastro em 4 passos, sem repetir CPF e nascimento
   await entrar('52998224725', '20051990');
-  await page.getByText('Não achamos cadastro com esse CPF').waitFor();
-  assert.equal(await page.inputValue('#f-cpf'), '529.982.247-25'); assert.equal(await page.inputValue('#f-nascimento'), '20/05/1990');
-  await page.fill('#f-cpf', ''); await page.fill('#f-nascimento', '');
-  // cadastro que já existe no Klingo: CPF + nascimento + celular preenchem só o que está vazio
-  await page.locator('#f-nome').pressSequentially('Nome Digitado');
-  await page.locator('#f-cpf').pressSequentially('52998224725'); await page.locator('#f-nascimento').pressSequentially('10031985');
-  assert.equal(await page.inputValue('#f-mae'), '', 'sem o celular não procura');
-  await page.locator('#f-celular').pressSequentially('71900000000');
-  await page.getByText('Já temos um cadastro seu').waitFor();
-  assert.equal(await page.inputValue('#f-mae'), 'MAE ACHADA'); assert.equal(await page.inputValue('#f-cep'), '40000-000'); assert.equal(await page.inputValue('#f-nome'), 'Nome Digitado', 'não troca o digitado');
-  assert.equal(await page.inputValue('#f-convenio'), 'OPERADORA ACHADA'); assert.ok(await page.locator('#c-matricula').isVisible());
-  // trocou o nascimento (outra pessoa): o que foi preenchido sai
-  await page.fill('#f-nascimento', '');
-  assert.equal(await page.inputValue('#f-mae'), ''); assert.equal(await page.inputValue('#f-convenio'), ''); assert.equal(await page.inputValue('#f-nome'), 'Nome Digitado');
-  for (const id of ['nome', 'cpf', 'celular']) await page.fill('#f-' + id, '');
-  for (const [id, v] of Object.entries({ nome: 'Pessoa de Teste', cpf: '52998224725', nascimento: '20051990', celular: '71900000000', email: 'teste@exemplo.com', cep: '40000000', endereco: 'Rua de Teste', numero: '1', bairro: 'Centro', cidade: 'Salvador' })) await page.locator('#f-' + id).pressSequentially(v);
-  for (const [id, v] of Object.entries({ sexo: 'F', zap: 'sim', uf: 'BA', assunto: 'exame', usaConvenio: 'sim' })) await page.selectOption('#f-' + id, v);
-  await page.fill('#f-convenio', 'operadora de teste');
+  const passo = (n) => page.getByRole('heading', { name: n }).waitFor();
+  const continuar = () => page.getByRole('button', { name: 'Continuar' }).click();
+  await passo('Quem é você?');
+  assert.equal(await page.locator('#f-cpf, #f-nascimento').count(), 0);
+  await continuar();
+  assert.match(await page.locator('#c-nome .msg').innerText(), /obrigat/i);
+  await page.fill('#f-nome', 'Pessoa de Teste'); await page.selectOption('#f-sexo', 'F'); await continuar();
+  await passo('Como falamos com você?');
+  await page.locator('#f-celular').pressSequentially('71900000000'); await page.fill('#f-email', 'teste@exemplo.com'); await continuar();
+  await passo('Onde você mora?');
+  assert.ok(await page.locator('#c-endereco').isHidden(), 'rua só aparece depois do CEP');
+  await page.getByRole('button', { name: 'Não sei meu CEP' }).click();
+  await page.fill('#f-buscaRua', 'Rua Achada'); await page.fill('#f-buscaBairro', 'comercio'); await page.locator('#f-buscaRua').press('Enter');
+  await page.getByText('Toque no seu endereço').waitFor();
+  assert.equal(await page.getByRole('button', { name: /Rua Achada/ }).count(), 1, 'o bairro filtra a lista');
+  await page.getByRole('button', { name: /Rua Achada/ }).click();
+  assert.equal(await page.inputValue('#f-cep'), '40010-000'); assert.equal(await page.inputValue('#f-bairro'), 'COMÉRCIO');
+  await page.fill('#f-endereco', ''); await page.fill('#f-bairro', ''); await page.fill('#f-cidade', ''); await page.fill('#f-cep', '');
+  await page.locator('#f-cep').pressSequentially('40000000');
+  await page.locator('#c-endereco').waitFor();
+  await page.waitForFunction(() => document.querySelector('#f-endereco').value !== '');
+  assert.equal(await page.inputValue('#f-endereco'), 'RUA DO CEP'); assert.equal(await page.inputValue('#f-uf'), 'BA');
+  await page.fill('#f-numero', '1');
+  await page.getByRole('button', { name: 'Voltar' }).click(); await passo('Como falamos com você?');
+  await continuar(); await passo('Onde você mora?');
+  assert.equal(await page.inputValue('#f-numero'), '1', 'voltar não apaga o digitado');
+  await continuar();
+  await passo('Convênio e motivo');
+  await page.selectOption('#f-assunto', 'exame'); await page.selectOption('#f-usaConvenio', 'sim'); await page.fill('#f-convenio', 'operadora de teste');
   await page.screenshot({ path: path.join(saida, 'np-1-dados.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Continuar' }).click();
+  await continuar();
   // uma foto por passo
   const seguir = page.getByRole('button', { name: 'Continuar' });
   await page.getByRole('heading', { name: 'Foto do seu documento' }).waitFor();
@@ -100,6 +112,7 @@ try {
   await anexar('carteirinha'); await page.locator('img[alt="Carteirinha do convênio, foto 1"]').waitFor();
   await page.screenshot({ path: path.join(saida, 'np-2-fotos.png'), fullPage: true });
   await seguir.click();
+  assert.match(await page.locator('main').innerText(), /Sexo\s*Feminino/);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Enviar para a recepção' }).click();
   await page.getByRole('heading', { name: 'Você está na fila' }).waitFor();
