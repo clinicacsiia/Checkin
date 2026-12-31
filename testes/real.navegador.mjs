@@ -175,7 +175,7 @@ try {
   await page.getByRole('button', { name: 'Confirmar check-in' }).click();
   await heading('Chegada registrada');
   const p1 = await lerTexto();
-  assert.match(p1, /Sua senha\s*8/); assert.match(p1, /Fila de quem tem marcação/); assert.match(p1, /2 pessoas na sua frente/); assert.match(p1, /chamado pelo nome ou pela senha/);
+  assert.match(p1, /Sua senha\s*8/); assert.match(p1, /Fila de quem tem marcação/); assert.doesNotMatch(p1, /na sua frente|posição/i, 'sem posição na fila'); assert.match(p1, /chamado pelo nome ou pela senha/);
   assert.deepEqual(ultimoConfirmar.contato, { celular: '71988887777', telefone: '7133334444', email: 'novo@exemplo.com', whatsapp: '71977776666' });
   assert.equal(ultimoConfirmar.alteracoes['contato.celular'], '71988887777'); assert.equal(ultimoConfirmar.alteracoes['contato.email'], 'novo@exemplo.com');
   assert.ok(!('whatsapp' in ultimoConfirmar.alteracoes) && !Object.keys(ultimoConfirmar.alteracoes).some((k) => /zap/i.test(k)), 'o WhatsApp não vai como correção do Klingo');

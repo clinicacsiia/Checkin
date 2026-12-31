@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 7.0 — 31/12/2026 / Mudança: a tela da senha não mostra mais a posição na fila (quem espera sem ter feito check-in não entra na conta).
  * Versão 6.9 — 31/12/2026 / Mudança: confirmação curta (marcações, o que mudou e os arquivos anexados); saíram os quadros de contato e fila.
  * Versão 6.8 — 31/12/2026 / Mudança: o pedido médico aceita PDF (enviado sem alteração, para a assinatura digital continuar válida).
  * Versão 6.7 — 31/12/2026 / Mudança: ciência obrigatória no pedido médico (original, assinatura digital válida, análise da recepção).
@@ -28,7 +29,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231j';
+  const VERSAO = '20261231k';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -850,9 +851,7 @@
   function cartaoSenha(f) {
     return h('section', { class: 'ck-senha', 'aria-label': 'Sua senha' },
       h('div', { class: 'rot' }, 'Sua senha'), h('div', { class: 'num' }, String(f.senha)),
-      h('div', { class: 'fila' }, NOME_FILA[f.tipo]),
-      h('p', {}, f.aFrente === 0 ? 'Você é o próximo desta fila.' : `Há ${f.aFrente} ${f.aFrente === 1 ? 'pessoa' : 'pessoas'} na sua frente nesta fila.`),
-      h('small', {}, 'A posição pode mudar enquanto você espera.'));
+      h('div', { class: 'fila' }, NOME_FILA[f.tipo]));
   }
 
   function telaProntoNovo() {
