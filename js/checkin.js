@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 7.5 — 31/12/2026 / Mudança: nenhum número para o paciente enquanto espera (sem senha e sem número de marcação); o chamado é pelo nome.
  * Versão 7.4 — 31/12/2026 / Mudança: quem está esperando lê que estamos acompanhando, vamos chamar o mais rápido possível e é para ficar atento.
  * Versão 7.3 — 31/12/2026 / Mudança: confirmação do cadastro novo curta, com "Ver todos os dados".
  * Versão 7.2 — 31/12/2026 / Mudança: "Não sei meu CEP" procura pelo nome da rua (o bairro ajuda a filtrar).
@@ -33,7 +34,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231o';
+  const VERSAO = '20261231p';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -138,7 +139,6 @@
   const seguirParaConfirmar = () => { E.fotoPasso = 0; ir(pedeFotos() ? 'fotos' : 'confirmar'); };
   const NOMES = { antes: 'Identificação', jaEnviada: 'Já recebemos', novo: 'Seu cadastro', fotos: 'Fotos', identificacao: 'Identificação', quem: 'Quem vai ser atendido', marcacoes: 'Marcações de hoje', contato: 'Contato', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
   const ASSUNTOS = [['exame', 'Fazer um exame ou consulta (sem marcação)'], ['marcar', 'Marcar um exame ou consulta'], ['resultado', 'Buscar resultado ou laudo'], ['outro', 'Outro assunto']];
-  const NOME_FILA = { com_marcacao: 'Fila de quem tem marcação', sem_marcacao: 'Fila de quem não tem marcação' };
   const valorForm = (id, padrao) => (E.form && id in E.form ? E.form[id] : padrao);
 
   function ir(etapa) { if (E.etapa === 'inicio' && etapa !== 'inicio') { E.usaFila = E.opcoes.fila === 'sim'; E.usaFicha = E.opcoes.ficha === 'sim'; } E.etapa = etapa; E.erro = ''; desenhar(); }
@@ -514,8 +514,7 @@
     const email = campoTexto({ id: 'email', rotulo: 'E-mail novo (só se mudou ou estava errado)', largo: true, type: 'email', inputmode: 'email', valor: j.email, erro: (E.errosForm || {}).email });
     email.addEventListener('input', (ev) => { j.email = ev.target.value; });
     return {
-      conteudo: [h('h1', {}, 'Já recebemos seus dados'), h('p', { class: 'sub' }, j.senha ? 'Não precisa preencher de novo. ' + avisoEspera('nome ou à sua senha') : 'Não precisa preencher de novo. Diga na recepção que você chegou.'),
-        j.senha ? h('p', { class: 'ck-aviso' }, `Sua senha de hoje é ${j.senha}.`) : null,
+      conteudo: [h('h1', {}, 'Já recebemos seus dados'), h('p', { class: 'sub' }, j.senha ? 'Não precisa preencher de novo. ' + avisoEspera : 'Não precisa preencher de novo. Diga na recepção que você chegou.'),
         j.enviado ? h('p', { class: 'ck-aviso', role: 'status' }, 'Atualização enviada.') : null,
         h('p', { class: 'ck-info' }, 'Se faltou alguma foto, ou o celular ou o e-mail está errado, envie abaixo.'),
         h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); atualizarFicha(); } }, celular, email),
@@ -926,13 +925,7 @@
     }
   }
 
-  // A senha é a mesma do "Minha vez": um número por dia. O que muda é a FILA em que ela está.
-  const avisoEspera = (chamadoPor) => `Estamos acompanhando e vamos chamar você o mais rápido possível. Fique atento ao seu ${chamadoPor}.`;
-  function cartaoSenha(f) {
-    return h('section', { class: 'ck-senha', 'aria-label': 'Sua senha' },
-      h('div', { class: 'rot' }, 'Sua senha'), h('div', { class: 'num' }, String(f.senha)),
-      h('div', { class: 'fila' }, NOME_FILA[f.tipo]));
-  }
+  const avisoEspera = 'Estamos acompanhando e vamos chamar você o mais rápido possível. Fique atento ao seu nome.';
 
   function telaProntoNovo() {
     const f = E.resultado && E.resultado.fila;
@@ -941,8 +934,7 @@
         h('div', { class: 'ck-status ' + (f ? 'ok' : 'pre'), role: 'status' },
           f && window.CSI_CENAS ? null : h('div', { class: 'grande', 'aria-hidden': 'true' }, f ? '✅' : '⚠️'),
           h('h1', {}, f ? 'Você está na fila' : 'Dados enviados'),
-          h('p', {}, f ? avisoEspera('nome ou à sua senha') : 'A recepção já recebeu seus dados. Diga na recepção que você chegou.')),
-        f ? cartaoSenha(f) : null],
+          h('p', {}, f ? avisoEspera : 'A recepção já recebeu seus dados. Diga na recepção que você chegou.'))],
       botoes: rodape(h('button', { class: 'ck-bt', type: 'button', onclick: recomecar }, 'Concluir')),
     };
   }
@@ -956,7 +948,7 @@
     const tudoOk = okCheckin.length > 0 && !r.pendentes.length && !falhou.length && !semFila;
     const nomeCampo = (k) => campoDe(k).C?.rotulo || k;
     const titulo = okCheckin.length ? 'Chegada registrada' : f ? 'Você está na fila' : r.gravados.length ? 'Dados atualizados' : 'Dados conferidos';
-    const msg = tudoOk ? avisoEspera(f ? 'nome ou à sua senha' : 'nome')
+    const msg = tudoOk ? avisoEspera
       : okCheckin.length ? 'Quase tudo certo. Passe na recepção para terminar.'
       : f ? 'A recepção termina o registro da sua chegada. Aguarde ser chamado.'
       : 'Falta um passo: procure a recepção e diga que você chegou.';
@@ -967,14 +959,13 @@
           tudoOk && window.CSI_CENAS ? null : h('div', { class: 'grande', 'aria-hidden': 'true' }, tudoOk ? '✅' : '⚠️'),
           h('h1', {}, titulo),
           h('p', {}, msg)),
-        f ? cartaoSenha(f) : null,
         okCheckin.length ? h('section', { class: 'ck-card' }, h('div', { class: 'ck-card-topo' }, h('h2', {}, 'Suas marcações')),
-          ...E.marcacoes.filter((m) => okCheckin.includes(m.id)).map((m) => h('p', { class: 'ck-info' }, h('span', { class: 'ck-num' }, String(m.id)), ` · ${m.hora} · ${m.procedimento} `, h('span', { class: 'ck-badge ok' }, 'chegada registrada')))) : null,
+          ...E.marcacoes.filter((m) => okCheckin.includes(m.id)).map((m) => h('p', { class: 'ck-info' }, `${m.hora} · ${m.procedimento} `, h('span', { class: 'ck-badge ok' }, 'chegada registrada')))) : null,
         r.gravados.length ? h('p', { class: 'ck-info' }, '✓ Atualizado no cadastro: ' + r.gravados.map(nomeCampo).join(', ') + '.') : null,
         r.pendentes.length ? h('p', { class: 'ck-aviso' }, 'A recepção vai conferir com você: ' + r.pendentes.map(nomeCampo).join(', ') + '.') : null,
         E.fotosFalharam ? h('p', { class: 'ck-aviso' }, 'Não conseguimos enviar as fotos. Mostre o pedido médico e a carteirinha na recepção.') : null,
         semFila ? h('p', { class: 'ck-aviso' }, 'Não conseguimos colocar você na fila. Diga na recepção que você chegou.') : null,
-        falhou.length ? h('p', { class: 'ck-aviso' }, (r.checkin_desligado ? 'Diga na recepção o número da marcação: ' : 'Não conseguimos registrar a chegada. Diga na recepção o número da marcação: ') + falhou.join(', ') + '.') : null],
+        falhou.length ? h('p', { class: 'ck-aviso' }, (r.checkin_desligado ? '' : 'Não conseguimos registrar a chegada. ') + 'Diga na recepção que você chegou para: ' + E.marcacoes.filter((m) => falhou.includes(m.id)).map((m) => `${m.hora} · ${m.procedimento}`).join('; ') + '.') : null],
       botoes: rodape(
         E.filhos.length ? h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('quem') }, 'Atender outro filho') : null,
         h('button', { class: 'ck-bt', type: 'button', onclick: recomecar }, 'Concluir')),

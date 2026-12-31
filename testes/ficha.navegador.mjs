@@ -42,7 +42,8 @@ try {
   // quem já enviou: vai sozinho para "já recebemos"
   await entrar('39053344705', '01011970');
   await page.getByRole('heading', { name: 'Já recebemos seus dados' }).waitFor();
-  await page.getByText('Sua senha de hoje é 7').waitFor();
+  await page.getByText('Fique atento ao seu nome').waitFor();
+  assert.doesNotMatch(await page.locator('main').innerText(), /senha/i, 'sem número para quem espera');
   await page.getByRole('button', { name: 'Enviar atualização' }).click();
   await page.getByText('Anexe uma foto ou digite o celular ou e-mail novo').waitFor();
   await page.locator('#f-email').pressSequentially('novo@exemplo.com');
