@@ -78,6 +78,7 @@ try {
   await page.getByRole('heading', { name: 'Foto do seu documento' }).waitFor();
   assert.ok(await seguir.isDisabled(), 'sem o documento não continua');
   assert.equal(await page.getByText('Tirar foto').count(), 1); assert.equal(await page.getByText('Escolher da galeria').count(), 1);
+  assert.equal(await page.locator('#f-foto-documento').getAttribute('accept'), 'image/*', 'documento é só foto');
   assert.equal(await page.locator('#f-cam-documento').getAttribute('capture'), 'environment', 'botão que abre a câmera');
   assert.equal(await page.locator('#f-foto-documento').getAttribute('capture'), null, 'botão da galeria');
   await anexar('documento'); await page.locator('img[alt="Documento principal (RG ou CNH), foto 1"]').waitFor();
@@ -89,6 +90,9 @@ try {
   await anexar('pedido'); await page.locator('img[alt="Pedido médico, foto 1"]').waitFor();
   assert.match(await page.locator('main').innerText(), /pedido original[\s\S]*assinatura digital válida[\s\S]*análise da recepção/);
   assert.ok(await seguir.isDisabled(), 'sem marcar a ciência não continua');
+  const pdf = Buffer.from('%PDF-1.7\n' + 'x'.repeat(300));
+  await page.locator('#f-foto-pedido').setInputFiles({ name: 'pedido.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await page.getByRole('img', { name: 'Pedido médico, PDF 2' }).waitFor();
   await page.getByRole('checkbox', { name: 'Li e estou ciente' }).check();
   await seguir.click();
   await page.getByRole('heading', { name: 'Foto da carteirinha' }).waitFor();
@@ -100,11 +104,11 @@ try {
   await page.getByRole('button', { name: 'Enviar para a recepção' }).click();
   await page.getByRole('heading', { name: 'Você está na fila' }).waitFor();
   assert.equal(ficha.dados.cpf, '52998224725'); assert.equal(ficha.dados.nascimento, '1990-05-20'); assert.equal(ficha.dados.whatsapp, '71900000000'); assert.equal(ficha.dados.convenio, 'OPERADORA DE TESTE');
-  assert.ok(ficha.fotos.pedido[0].startsWith('/9j/') && ficha.fotos.carteirinha.length === 1 && ficha.fotos.documento.length === 1, 'fotos vão como JPEG');
+  assert.ok(ficha.fotos.pedido[0].startsWith('/9j/') && Buffer.from(ficha.fotos.pedido[1], 'base64').equals(Buffer.from('%PDF-1.7\n' + 'x'.repeat(300))) && ficha.fotos.carteirinha.length === 1 && ficha.fotos.documento.length === 1, 'fotos vão como JPEG');
 
   // ---------- painel
   await page.setViewportSize({ width: 1200, height: 800 });
-  let f = { id: 'f1', tipo: 'nao_paciente', status: 'nova', senha: 9, criada_em: '2026-12-28T12:00:00Z', minha: null, quem: null, arquivos: ['f1/pedido-1.jpg'], dados: { ...ficha.dados } };
+  let f = { id: 'f1', tipo: 'nao_paciente', status: 'nova', senha: 9, criada_em: '2026-12-28T12:00:00Z', minha: null, quem: null, arquivos: ['f1/pedido-1.jpg', 'f1/pedido-2.pdf'], dados: { ...ficha.dados } };
   const chamou = [];
   await page.route('**/functions/v1/checkin-painel', (route) => {
     const c = JSON.parse(route.request().postData()); chamou.push(c.acao);
@@ -127,6 +131,7 @@ try {
   await page.getByRole('button', { name: 'Salvar' }).click();
   await page.getByText('Salvo.').waitFor();
   await page.locator('.pn-fotos img[src^="data:"]').waitFor();
+  await page.getByRole('link', { name: 'Abrir PDF' }).waitFor();
   await page.screenshot({ path: path.join(saida, 'painel.png'), fullPage: true });
   await page.getByRole('button', { name: 'Concluir' }).click();
   await page.getByText('Ficha concluída.').waitFor();

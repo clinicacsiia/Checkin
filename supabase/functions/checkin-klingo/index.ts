@@ -33,7 +33,7 @@ Deno.serve(async (req: Request) => {
   const api = new KlingoApi(token, (u, i) => fetch(u, i), { antes: cotaGlobal(rpc), aoLimite: async () => { await supabase.rpc("klingo_cota_429"); } });
   const balde = supabase.storage.from("checkin-docs");
   const fotos = {
-    subir: async (p: string, b: Uint8Array) => !(await balde.upload(p, b, { contentType: "image/jpeg" })).error,
+    subir: async (p: string, b: Uint8Array) => !(await balde.upload(p, b, { contentType: p.endsWith(".pdf") ? "application/pdf" : "image/jpeg" })).error,
     apagar: async (p: string[]) => !(await balde.remove(p)).error,
   };
   const r = await tratar(c, { rpc, api, hoje: () => hojeBrasilia(), fotos });

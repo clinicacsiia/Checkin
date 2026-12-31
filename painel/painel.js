@@ -113,7 +113,13 @@
         h('button', { type: 'button', class: 'pn-bt sec', 'aria-label': 'Copiar ' + rotulo, onclick: () => navigator.clipboard.writeText(inp.value).then(() => avisar(rotulo + ' copiado.'), () => avisar('Não deu para copiar.')) }, 'Copiar'));
     });
     const fotos = h('div', { class: 'pn-fotos' }, f.arquivos.map((c) => {
-      const nome = c.includes('/documento') ? 'Documento principal' : c.includes('/pedido') ? 'Pedido médico' : 'Carteirinha', img = h('img', { alt: nome });
+      const nome = c.includes('/documento') ? 'Documento principal' : c.includes('/pedido') ? 'Pedido médico' : 'Carteirinha';
+      if (c.endsWith('.pdf')) {   // PDF assinado: a recepção abre o original e confere a assinatura
+        const a = h('a', { class: 'pn-bt sec', target: '_blank', rel: 'noopener noreferrer' }, 'Abrir PDF');
+        foto(f.id, c).then((u) => { a.href = u; }, () => { a.textContent = 'PDF não abriu'; });
+        return h('figure', {}, a, h('figcaption', {}, nome + ' (PDF)'));
+      }
+      const img = h('img', { alt: nome });
       foto(f.id, c).then((u) => { img.src = u; img.addEventListener('click', () => window.open(u, '_blank', 'noopener,noreferrer')); }, () => { img.alt = nome + ' (não abriu)'; });
       return h('figure', {}, img, h('figcaption', {}, nome));
     }));
@@ -147,7 +153,7 @@
     } catch (e) { falhou(e); return false; }
   }
   async function concluir(f) {
-    if (!window.confirm('Concluir a ficha? As fotos serão apagadas. Só conclua depois de anexar ou anotar o que precisa no Klingo.')) return;
+    if (!window.confirm('Concluir a ficha? As fotos e os PDFs serão apagados. Só conclua depois de anexar ou anotar o que precisa no Klingo.')) return;
     try {
       const r = await chamar('concluir', { id: f.id });
       if (!r.ok) return avisar('Essa ficha não está mais com você.');

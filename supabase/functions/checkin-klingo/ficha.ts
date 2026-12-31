@@ -1,6 +1,7 @@
 // Fichas para a recepção: "Não sou paciente" (acao ficha) e fotos de quem já é paciente (acao documentos). Sem Deno: banco e Storage entram por parâmetro.
-// FLUXOGRAMA: entrada (dados + fotos JPEG em base64) -> validação (formato, tamanho, assinatura de JPEG; limites no BANCO) -> lógica
+// FLUXOGRAMA: entrada (dados + fotos JPEG em base64; o pedido também em PDF) -> validação (formato, tamanho, assinatura de JPEG ou PDF; limites no BANCO) -> lógica
 //   (cria a ficha, sobe as fotos no bucket privado, entra na fila; falhou o envio = descarta a ficha; apaga o que venceu) -> saída {ok, fila?}. Nada de dado de paciente em log ou erro.
+// Versão 1.3 — 31/12/2026 / Mudança: o pedido médico aceita PDF, guardado byte a byte. Exige a parte 6 do banco (o bucket aceita application/pdf).
 // Versão 1.2 — 28/12/2026 / Mudança: ficha_achar e ficha_completar (quem já enviou não preenche de novo). Parte 5 do banco.
 // Versão 1.1 — 28/12/2026 / Mudança: foto do documento principal (obrigatória em "não sou paciente").
 // Versão 1.0 — 28/12/2026 / Mudança: primeira versão.
@@ -17,7 +18,7 @@ const txt = (v: unknown) => (v === null || v === undefined ? "" : String(v).repl
 const dig = (v: unknown) => txt(v).replace(/\D/g, "");
 const obj = (v: unknown) => (typeof v === "object" && v && !Array.isArray(v) ? v as Record<string, unknown> : {});
 
-/** null = alguma foto inválida ou fotos demais. Só JPEG de verdade (a tela converte antes de enviar). */
+/** null = alguma foto inválida ou fotos demais. Só JPEG de verdade (a tela converte antes de enviar) e, no pedido médico, PDF. */
 export function lerFotos(v: unknown): Foto[] | null {
   const o = obj(v), out: Foto[] = [];
   for (const [tipo, max] of Object.entries(LIMITE)) {
@@ -28,8 +29,10 @@ export function lerFotos(v: unknown): Foto[] | null {
       let bin: string;
       try { bin = atob(b64); } catch { return null; }
       const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-      if (bytes.length < 100 || bytes.length > MAX_FOTO || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return null;
-      out.push({ nome: `${tipo}-${i + 1}.jpg`, bytes });
+      const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      const pdf = tipo === "pedido" && bin.startsWith("%PDF");
+      if (bytes.length < 100 || bytes.length > MAX_FOTO || !(jpeg || pdf)) return null;
+      out.push({ nome: `${tipo}-${i + 1}.${pdf ? "pdf" : "jpg"}`, bytes });
     }
   }
   return out;

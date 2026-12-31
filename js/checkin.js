@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 6.8 — 31/12/2026 / Mudança: o pedido médico aceita PDF (enviado sem alteração, para a assinatura digital continuar válida).
  * Versão 6.7 — 31/12/2026 / Mudança: ciência obrigatória no pedido médico (original, assinatura digital válida, análise da recepção).
  * Versão 6.6 — 31/12/2026 / Mudança: fotos uma de cada vez; quem é particular no cadastro não vê o passo da carteirinha.
  * Versão 6.5 — 31/12/2026 / Mudança: no resumo, o celular no lugar de onde mora.
@@ -26,7 +27,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231h';
+  const VERSAO = '20261231i';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -665,9 +666,20 @@
     if (!saida.startsWith('data:image/jpeg')) throw new Error('conversão');
     return saida;
   }
+  // PDF vai byte a byte: qualquer conversão estragaria a assinatura digital. Mesmo teto de tamanho do servidor e do bucket.
+  const MAX_PDF = 1500000;
+  const ehPdf = (a) => a.type === 'application/pdf' || /\.pdf$/i.test(a.name);
+  async function prepararPdf(arquivo) {
+    const bytes = new Uint8Array(await arquivo.arrayBuffer());
+    if (bytes.length > MAX_PDF || String.fromCharCode(...bytes.slice(0, 4)) !== '%PDF') throw new Error('pdf');
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    return 'data:application/pdf;base64,' + btoa(bin);
+  }
   // Mensagem com formato e tamanho (sem o nome do arquivo), para um print já dizer o que falhou.
   function erroFoto(a) {
     const formato = (a.type.split('/')[1] || (a.name.split('.').pop() || '?')).toLowerCase().slice(0, 10), tamanho = (a.size / 1048576).toFixed(1).replace('.', ',') + ' MB';
+    if (ehPdf(a)) return a.size > MAX_PDF ? `Este PDF é grande demais (${tamanho}; o máximo é 1,4 MB). Entregue na recepção.` : 'Não conseguimos abrir esse PDF. Entregue na recepção.';
     const dica = /hei[cf]/.test(formato) ? 'Este aparelho não abre foto HEIC. Use "Tirar foto" ou mande um print da foto.' : 'Tente "Tirar foto" ou mande um print da foto.';
     return `Não conseguimos abrir essa imagem (${formato}, ${tamanho}). ${dica}`;
   }
@@ -676,17 +688,17 @@
     const receber = async (ev) => {
       E.erro = '';
       for (const a of [...ev.target.files].slice(0, F.max - lista.length)) {
-        try { lista.push(await prepararFoto(a)); } catch (e) { E.erro = erroFoto(a); }
+        try { lista.push(await (tipo === 'pedido' && ehPdf(a) ? prepararPdf(a) : prepararFoto(a))); } catch (e) { E.erro = erroFoto(a); }
       }
       ev.target.value = '';   // permite escolher o mesmo arquivo de novo
       desenhar();
     };
     // Dois caminhos separados: no Android o seletor comum abre só a galeria; `capture` abre a câmera direto.
-    const entrada = (id, mais, rotulo) => [h('input', { type: 'file', accept: 'image/*', id, class: 'sr-only', onchange: receber, ...mais }), h('label', { class: 'ck-anexar', for: id }, rotulo)];
+    const entrada = (id, mais, rotulo, aceita = 'image/*') => [h('input', { type: 'file', accept: aceita, id, class: 'sr-only', onchange: receber, ...mais }), h('label', { class: 'ck-anexar', for: id }, rotulo)];
     return cartao(F.ic, F.titulo, F.ajuda ? h('p', { class: 'ck-info' }, F.ajuda) : null,
-      lista.length ? h('div', { class: 'ck-fotos' }, lista.map((u, i) => h('figure', {}, h('img', { src: u, alt: `${F.titulo}, foto ${i + 1}` }),
+      lista.length ? h('div', { class: 'ck-fotos' }, lista.map((u, i) => h('figure', {}, u.startsWith('data:application/pdf') ? h('div', { class: 'ck-pdf', role: 'img', 'aria-label': `${F.titulo}, PDF ${i + 1}` }, 'PDF') : h('img', { src: u, alt: `${F.titulo}, foto ${i + 1}` }),
         h('button', { class: 'ck-link', type: 'button', 'aria-label': `Tirar ${F.titulo}, foto ${i + 1}`, onclick: () => { lista.splice(i, 1); desenhar(); } }, 'Tirar')))) : null,
-      lista.length < F.max ? h('div', { class: 'ck-anexos' }, entrada('f-cam-' + tipo, { capture: 'environment' }, lista.length ? '📷 Tirar outra foto' : '📷 Tirar foto'), entrada('f-foto-' + tipo, { multiple: true }, '🖼️ Escolher da galeria')) : null);
+      lista.length < F.max ? h('div', { class: 'ck-anexos' }, entrada('f-cam-' + tipo, { capture: 'environment' }, lista.length ? '📷 Tirar outra foto' : '📷 Tirar foto'), entrada('f-foto-' + tipo, { multiple: true }, tipo === 'pedido' ? '📎 Escolher foto ou PDF' : '🖼️ Escolher da galeria', tipo === 'pedido' ? 'image/*,application/pdf' : 'image/*')) : null);
   }
   // Regra da clínica para o pedido médico: a pessoa marca que leu antes de seguir.
   const cienciaPedido = () => cartao('⚠️', 'Atenção ao pedido médico',

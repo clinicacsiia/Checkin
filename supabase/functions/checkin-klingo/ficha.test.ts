@@ -31,6 +31,12 @@ await t("foto que não é JPEG, fotos demais ou dado faltando: recusa sem gravar
   }
   assert.ok(!chamadas.length && !subidas.length);
 });
+const pdf = Buffer.from("%PDF-1.7\n" + "x".repeat(200)).toString("base64");
+await t("PDF: vale no pedido médico (nome .pdf) e não vale no documento", async () => {
+  assert.equal((await tratar({ acao: "ficha", dados, fotos: { documento: [jpg], pedido: [pdf] } }, d())).corpo.ok, true);
+  assert.deepEqual(subidas, ["f1/documento-1.jpg", "f1/pedido-1.pdf"]);
+  assert.equal((await tratar({ acao: "ficha", dados, fotos: { documento: [pdf] } }, d())).status, 400);
+});
 await t("desligada no servidor: nada é gravado", async () => {
   assert.equal((await tratar({ acao: "ficha", dados, fotos: { documento: [jpg] } }, d({ checkin_opcoes: { ficha: "nao" } }))).corpo.motivo, "desligado");
   assert.ok(!chamadas.some((c) => c[0] === "checkin_ficha_criar"));
