@@ -33,30 +33,29 @@ await page.route('**/functions/v1/checkin-klingo', async (route) => {
 const url = pathToFileURL(path.join(raiz, 'index.html')).href;   // sem parâmetro: a integração real é o padrão
 const titulo = () => page.locator('h1').first().innerText();
 async function ident(cpf, nasc) { await page.fill('#f-cpf', ''); await page.type('#f-cpf', cpf); await page.fill('#f-nasc', ''); await page.type('#f-nasc', nasc); await page.getByRole('button', { name: 'Continuar' }).click(); }
+const completar = async (campos) => { for (const [id, v] of Object.entries(campos)) await page.fill('#f-' + id, v); };
 async function ateConfirmar(celular) {
-  await page.getByRole('button', { name: 'Continuar' }).click();            // marcações → conferir
+  await page.getByRole('button', { name: 'Continuar' }).click();            // marcações → dados
+  // cadastro fictício incompleto: aparecem SÓ os campos vazios
+  await page.getByRole('heading', { name: 'Complete seu cadastro' }).waitFor();
+  assert.equal(await page.locator('#f-nome, #f-cep, #f-telefone, #f-matricula').count(), 0, 'o que já está preenchido não aparece');
   if (celular) {
+    await page.getByRole('button', { name: 'Ver ou corrigir meus dados' }).click();
     await page.getByRole('button', { name: 'Corrigir Contato' }).click();
     await page.fill('#f-celular', ''); await page.type('#f-celular', celular);
-    await page.fill('#f-email', 'teste@exemplo.com');   // e-mail também é obrigatório
+    await page.fill('#f-email', 'teste@exemplo.com');
     await page.getByRole('button', { name: 'Salvar' }).click();
+    assert.ok(await page.getByRole('button', { name: /Revisar e confirmar/ }).isDisabled(), 'com campo obrigatório vazio não continua');
+    const preencher = async (grupo, campos) => { await page.getByRole('button', { name: 'Corrigir ' + grupo }).click(); await completar(campos); await page.getByRole('button', { name: 'Salvar' }).click(); };
+    await preencher('Dados pessoais', { rg: '1234567', mae: 'mãe de teste' });
+    await preencher('Endereço', { numero: '10', complemento: 'casa', bairro: 'Centro' });
+    await page.getByRole('button', { name: /Revisar e confirmar/ }).click();
+  } else {
+    await page.getByRole('button', { name: 'Continuar' }).click();
+    assert.ok(await page.locator('#c-rg .msg').isVisible(), 'não continua com campo vazio');
+    await completar({ rg: '1234567', mae: 'mãe de teste', email: 'teste@exemplo.com', numero: '10', complemento: 'casa', bairro: 'Centro' });
+    await page.getByRole('button', { name: 'Continuar' }).click();
   }
-  const seguir = page.getByRole('button', { name: /Revisar e confirmar|Está tudo certo/ });
-  // regra: só continua com tudo preenchido (menos telefone fixo e convênio). O cadastro fictício vem incompleto.
-  assert.ok(await seguir.isDisabled(), 'com campo obrigatório vazio não continua');
-  const aviso = await page.locator('.ck-aviso').innerText();
-  assert.match(aviso, /RG/); assert.doesNotMatch(aviso, /Telefone fixo|Operadora|Plano/);
-  const preencher = async (grupo, campos) => {
-    await page.getByRole('button', { name: 'Corrigir ' + grupo }).click();
-    for (const [id, v] of Object.entries(campos)) await page.fill('#f-' + id, v);
-    await page.getByRole('button', { name: 'Salvar' }).click();
-  };
-  await preencher('Dados pessoais', { rg: '1234567', mae: 'mãe de teste' });
-  assert.ok(await seguir.isDisabled(), 'ainda faltam número, complemento e bairro');
-  if (!celular) await preencher('Contato', { email: 'teste@exemplo.com' });
-  await preencher('Endereço', { numero: '10', complemento: 'casa', bairro: 'Centro' });
-  assert.ok(await seguir.isEnabled(), 'tudo preenchido libera');
-  await seguir.click();
 }
 try {
   await page.goto(url);
@@ -154,13 +153,18 @@ try {
   await page.getByRole('button', { name: 'Adicionar outro telefone' }).click();
   await page.type('#f-telefone', '7133334444'); await page.fill('#f-email', 'Novo@Exemplo.com');
   await page.getByRole('button', { name: 'Continuar' }).click();
+  await heading('Complete seu cadastro');
+  assert.equal(await page.locator('#f-celular, #f-email').count(), 0, 'o contato tem passo próprio');
+  await completar({ rg: '1234567', mae: 'mãe de teste', numero: '10', complemento: 'casa', bairro: 'Centro' });
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await heading('Confirmar');
+  await page.getByRole('button', { name: 'Voltar' }).click();
+  // agora completo: só o resumo
+  await heading('Está tudo certo?');
+  assert.match(await lerTexto(), /Mora em\s*CENTRO, Salvador/);
+  await page.getByRole('button', { name: 'Ver ou corrigir meus dados' }).click();
   await heading('Confira seus dados');
-  assert.equal(await page.getByRole('button', { name: 'Corrigir Contato' }).count(), 0, 'o contato tem passo próprio');
-  for (const [grupo, campos] of [['Dados pessoais', { rg: '1234567', mae: 'mãe de teste' }], ['Endereço', { numero: '10', complemento: 'casa', bairro: 'Centro' }]]) {
-    await page.getByRole('button', { name: 'Corrigir ' + grupo }).click();
-    for (const [id, v] of Object.entries(campos)) await page.fill('#f-' + id, v);
-    await page.getByRole('button', { name: 'Salvar' }).click();
-  }
+  assert.equal(await page.getByRole('button', { name: 'Corrigir Contato' }).count(), 0);
   await page.getByRole('button', { name: /Revisar e confirmar/ }).click();
   const conf2 = await lerTexto();
   assert.match(conf2, /WhatsApp\s*\(71\) 97777-6666/); assert.match(conf2, /fila de quem tem marcação/);
@@ -181,13 +185,9 @@ try {
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.fill('#f-email', 'novo@exemplo.com');
   await page.getByRole('button', { name: 'Continuar' }).click();
-  await heading('Confira seus dados');
-  for (const [grupo, campos] of [['Dados pessoais', { rg: '1234567', mae: 'mãe de teste' }], ['Endereço', { numero: '10', complemento: 'casa', bairro: 'Centro' }]]) {
-    await page.getByRole('button', { name: 'Corrigir ' + grupo }).click();
-    for (const [id, v] of Object.entries(campos)) await page.fill('#f-' + id, v);
-    await page.getByRole('button', { name: 'Salvar' }).click();
-  }
-  await page.getByRole('button', { name: /Revisar e confirmar/ }).click();
+  await heading('Complete seu cadastro');
+  await completar({ rg: '1234567', mae: 'mãe de teste', numero: '10', complemento: 'casa', bairro: 'Centro' });
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('checkbox').check();
   respostaConfirmar = { gravados: [], pendentes: [], checkin: [{ id: '7', ok: true }], checkin_desligado: false, fila: null };
   await page.getByRole('button', { name: 'Confirmar check-in' }).click();

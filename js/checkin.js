@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 6.3 — 31/12/2026 / Mudança: "Seus dados" mostra só um resumo; se faltar algo, só os campos vazios. A lista completa fica atrás de "Ver ou corrigir meus dados".
  * Versão 6.2 — 31/12/2026 / Mudança: e-mail conferido com mais rigor (formato e erros de digitação comuns, como gmail.con).
  * Versão 6.1 — 31/12/2026 / Mudança: contato mais simples: o celular é o WhatsApp (só marca se for outro número ou se não usa) e o telefone fixo fica atrás de um link.
  * Versão 6.0 — 31/12/2026 / Mudança: a primeira tela pede só CPF e nascimento e o sistema escolhe o caminho sozinho (paciente, ficha já enviada ou primeira vez). Saíram as portas e o "vim sem marcação".
@@ -21,7 +22,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231c';
+  const VERSAO = '20261231d';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -288,7 +289,7 @@
     const [marc, cad] = await Promise.all([API.marcacoesDeHoje(E.sessao), API.lerCadastro(E.sessao)]);
     E.marcacoes = marc.filter((m) => m.status === 'agendado');
     E.escolhidas = new Set(E.marcacoes.map((m) => m.id));
-    E.original = cad; E.atual = JSON.parse(JSON.stringify(cad)); E.aceite = false;
+    E.original = cad; E.atual = JSON.parse(JSON.stringify(cad)); E.aceite = false; E.verTudo = false; E.form = null; E.errosForm = null;
     E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false; E.fotosEnviadas = false; E.fotosFalharam = false;   // fotos são de UMA pessoa
     E.ocupado = false;
     ir('marcacoes');
@@ -351,7 +352,59 @@
     })));
   }
 
+  // O paciente não precisa ler o cadastro inteiro: completo = resumo; faltando = só o que falta; a lista toda é opcional.
   function telaConferir() {
+    if (!E.verTudo) {
+      const f = faltando();
+      if (!f.length) return telaResumo();
+      if (!f.some(({ C }) => C.so_leitura)) return telaFaltando(f);   // campo travado vazio: a lista completa explica e manda à recepção
+    }
+    return telaDadosCompletos();
+  }
+  const linkVerTudo = () => h('button', { class: 'ck-link', type: 'button', onclick: () => { E.verTudo = true; E.form = null; E.errosForm = null; ir('conferir'); } }, 'Ver ou corrigir meus dados');
+  const voltarContato = () => (filaOn() ? h('button', { class: 'ck-bt sec', type: 'button', onclick: () => { E.form = null; E.errosForm = null; ir('contato'); } }, 'Voltar') : null);
+
+  function telaResumo() {
+    const n = Object.keys(alteracoes()).length, { pessoais: p, endereco: en, convenio: cv } = E.atual;
+    const lin = (rot, ...v) => h('tr', {}, h('td', {}, rot), h('td', {}, ...v));
+    return {
+      conteudo: [cena('conferir', 'Desenho de uma pilha de cartões de cadastro com um visto'), h('h1', {}, 'Está tudo certo?'),
+        h('section', { class: 'ck-card' }, h('table', { class: 'ck-dados' }, h('tbody', {},
+          lin('Nome', h('b', {}, p.nome)),
+          lin('Nascimento', h('b', {}, dataBr(p.nascimento))),
+          lin('Mora em', h('b', {}, [en.bairro, en.cidade].filter(Boolean).join(', '))),
+          lin('Convênio', cv.operadora ? h('b', {}, cv.operadora) : h('span', { class: 'vazio' }, 'não informado'),
+            cv.validade && cv.validade < hojeIso() ? h('span', { class: 'ck-badge vencida' }, 'carteirinha vencida') : null)))),
+        linkVerTudo(),
+        n ? h('p', { class: 'ck-info' }, `${n} ${n === 1 ? 'alteração' : 'alterações'} para enviar.`) : null],
+      botoes: rodape(voltarContato(), h('button', { class: 'ck-bt', type: 'button', onclick: () => seguirParaConfirmar() }, 'Está tudo certo')),
+    };
+  }
+
+  function telaFaltando(f) {
+    // a lista de campos fica fixa enquanto a pessoa preenche (um redesenho por erro não pode sumir com o que já foi digitado)
+    const erros = E.errosForm || {};
+    const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarFaltando(f, form); } },
+      h('div', { class: 'ck-grade' }, f.map(({ G, C }) => campoCadastro(G, C, erros))));
+    return {
+      conteudo: [h('h1', {}, 'Complete seu cadastro'), h('p', { class: 'sub' }, f.length === 1 ? 'Só falta uma informação.' : `Só faltam ${f.length} informações.`), form, linkVerTudo()],
+      botoes: rodape(voltarContato(), h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarFaltando(f, form) }, 'Continuar')),
+    };
+  }
+
+  function salvarFaltando(f, form) {
+    const lido = {}, erros = {};
+    for (const { C } of f) {
+      lido[C.id] = String(form.elements[C.id].value || '').trim();
+      const e = validar(C, lido[C.id]);
+      if (e) erros[C.id] = e;
+    }
+    if (Object.keys(erros).length) { E.form = lido; E.errosForm = erros; desenhar(); const p = raiz.querySelector('[aria-invalid="true"]'); if (p) p.focus(); return; }
+    for (const { G, C } of f) E.atual[G.id][C.id] = valorLimpo(C, lido[C.id]);
+    E.form = null; E.errosForm = null; seguirParaConfirmar();
+  }
+
+  function telaDadosCompletos() {
     const n = Object.keys(alteracoes()).length;
     const f = faltando(), nomes = f.map(({ C }) => C.rotulo).join(', ');
     const soRecepcao = f.some(({ C }) => C.so_leitura);
@@ -664,22 +717,24 @@
     return '';
   }
 
+  function campoCadastro(G, C, erros) {
+    const v = E.atual[G.id][C.id] || '';
+    if (C.tipo === 'sexo' || C.tipo === 'uf') {
+      return campoSelect({ id: C.id, rotulo: C.rotulo, largo: C.largo, erro: erros[C.id], valor: valorForm(C.id, v),
+        opcoes: C.tipo === 'sexo' ? [['F', 'Feminino'], ['M', 'Masculino']] : UFS.map((u) => [u, u]) });
+    }
+    const tipoInput = { cpf: ['numeric', 'cpf'], data: ['numeric', 'data'], fone: ['tel', 'fone'], cep: ['numeric', 'cep'], email: ['email', null] }[C.tipo] || [null, null];
+    return campoTexto({ id: C.id, rotulo: C.rotulo, largo: C.largo, max: C.max, readonly: !!C.so_leitura, ajuda: C.so_leitura || null,
+      inputmode: tipoInput[0], mascara: C.so_leitura ? null : tipoInput[1], type: C.tipo === 'email' ? 'email' : 'text',
+      autocomplete: { celular: 'tel', email: 'email', cep: 'postal-code', endereco: 'address-line1', cidade: 'address-level2' }[C.id],
+      valor: valorForm(C.id, exibir(C, v)), erro: erros[C.id] });
+  }
+  const valorLimpo = (C, v) => (['cpf', 'fone', 'cep'].includes(C.tipo) ? dig(v) : C.tipo === 'data' ? dataIso(v) : C.tipo === 'email' ? v.toLowerCase() : C.tipo === 'texto' ? v.toUpperCase() : v);
+
   function telaCorrigir() {
     const G = GRUPOS.find((x) => x.id === E.grupo);
     const erros = E.errosForm || {};
-    const campos = G.campos.map((C) => {
-      const v = E.atual[G.id][C.id] || '';
-      if (C.tipo === 'sexo' || C.tipo === 'uf') {
-        const opcoes = C.tipo === 'sexo' ? [['', 'Escolha'], ['F', 'Feminino'], ['M', 'Masculino']] : [['', 'Escolha'], ...UFS.map((u) => [u, u])];
-        return h('div', { class: 'ck-campo' + (C.largo ? ' largo' : '') }, h('label', { for: 'f-' + C.id }, C.rotulo),
-          h('select', { id: 'f-' + C.id, name: C.id }, opcoes.map(([val, txt]) => h('option', { value: val, selected: val === (E.form && C.id in E.form ? E.form[C.id] : v) }, txt))));
-      }
-      const tipoInput = { cpf: ['numeric', 'cpf'], data: ['numeric', 'data'], fone: ['tel', 'fone'], cep: ['numeric', 'cep'], email: ['email', null] }[C.tipo] || [null, null];
-      return campoTexto({ id: C.id, rotulo: C.rotulo, largo: C.largo, max: C.max, readonly: !!C.so_leitura, ajuda: C.so_leitura || null,
-        inputmode: tipoInput[0], mascara: C.so_leitura ? null : tipoInput[1], type: C.tipo === 'email' ? 'email' : 'text',
-        autocomplete: { celular: 'tel', email: 'email', cep: 'postal-code', endereco: 'address-line1', cidade: 'address-level2' }[C.id],
-        valor: E.form && C.id in E.form ? E.form[C.id] : exibir(C, v), erro: erros[C.id] });
-    });
+    const campos = G.campos.map((C) => campoCadastro(G, C, erros));
     const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarGrupo(G, form); } }, h('div', { class: 'ck-grade' }, campos));
     return {
       conteudo: [cena('corrigir', 'Desenho de um campo de texto sendo editado com um lápis'), h('h1', {}, G.titulo), h('p', { class: 'sub' }, 'Corrija o que estiver errado. A mudança só vai para o sistema da clínica quando você confirmar no fim.'), form],
@@ -700,8 +755,7 @@
     if (Object.keys(erros).length) { E.form = lido; E.errosForm = erros; desenhar(); const p = raiz.querySelector('[aria-invalid="true"]'); if (p) p.focus(); return; }
     for (const C of G.campos) {
       if (C.so_leitura) continue;
-      const v = lido[C.id];
-      E.atual[G.id][C.id] = ['cpf', 'fone', 'cep'].includes(C.tipo) ? dig(v) : C.tipo === 'data' ? dataIso(v) : C.tipo === 'email' ? v.toLowerCase() : C.tipo === 'texto' ? v.toUpperCase() : v;
+      E.atual[G.id][C.id] = valorLimpo(C, lido[C.id]);
     }
     E.form = null; E.errosForm = null; ir('conferir');
   }
@@ -818,7 +872,7 @@
   }
 
   function recomecar() {
-    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null, ja: null });
+    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null, ja: null, verTudo: false });
     desenhar();
   }
 
