@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 6.5 — 31/12/2026 / Mudança: no resumo, o celular no lugar de onde mora.
  * Versão 6.4 — 31/12/2026 / Mudança: o e-mail aparece no resumo dos dados.
  * Versão 6.3 — 31/12/2026 / Mudança: "Seus dados" mostra só um resumo; se faltar algo, só os campos vazios. A lista completa fica atrás de "Ver ou corrigir meus dados".
  * Versão 6.2 — 31/12/2026 / Mudança: e-mail conferido com mais rigor (formato e erros de digitação comuns, como gmail.con).
@@ -23,7 +24,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231e';
+  const VERSAO = '20261231f';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -366,15 +367,15 @@
   const voltarContato = () => (filaOn() ? h('button', { class: 'ck-bt sec', type: 'button', onclick: () => { E.form = null; E.errosForm = null; ir('contato'); } }, 'Voltar') : null);
 
   function telaResumo() {
-    const n = Object.keys(alteracoes()).length, { pessoais: p, contato: ct, endereco: en, convenio: cv } = E.atual;
+    const n = Object.keys(alteracoes()).length, { pessoais: p, contato: ct, convenio: cv } = E.atual;
     const lin = (rot, ...v) => h('tr', {}, h('td', {}, rot), h('td', {}, ...v));
     return {
       conteudo: [cena('conferir', 'Desenho de uma pilha de cartões de cadastro com um visto'), h('h1', {}, 'Está tudo certo?'),
         h('section', { class: 'ck-card' }, h('table', { class: 'ck-dados' }, h('tbody', {},
           lin('Nome', h('b', {}, p.nome)),
           lin('Nascimento', h('b', {}, dataBr(p.nascimento))),
+          lin('Celular', h('b', {}, mostrar.fone(ct.celular))),
           lin('E-mail', h('b', {}, ct.email)),
-          lin('Mora em', h('b', {}, [en.bairro, en.cidade].filter(Boolean).join(', '))),
           lin('Convênio', cv.operadora ? h('b', {}, cv.operadora) : h('span', { class: 'vazio' }, 'não informado'),
             cv.validade && cv.validade < hojeIso() ? h('span', { class: 'ck-badge vencida' }, 'carteirinha vencida') : null)))),
         linkVerTudo(),

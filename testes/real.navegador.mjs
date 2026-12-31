@@ -161,7 +161,8 @@ try {
   await page.getByRole('button', { name: 'Voltar' }).click();
   // agora completo: só o resumo
   await heading('Está tudo certo?');
-  assert.match(await lerTexto(), /Mora em\s*CENTRO, Salvador/);
+  assert.match(await lerTexto(), /Celular\s*\(71\) 98888-7777/);
+  assert.doesNotMatch(await lerTexto(), /Mora em/);
   assert.match(await lerTexto(), /E-mail\s*novo@exemplo\.com/);
   await page.getByRole('button', { name: 'Ver ou corrigir meus dados' }).click();
   await heading('Confira seus dados');
