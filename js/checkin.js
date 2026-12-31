@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 7.3 — 31/12/2026 / Mudança: confirmação do cadastro novo curta, com "Ver todos os dados".
  * Versão 7.2 — 31/12/2026 / Mudança: "Não sei meu CEP" procura pelo nome da rua (o bairro ajuda a filtrar).
  * Versão 7.1 — 31/12/2026 / Mudança: cadastro de primeira vez em 4 passos curtos; endereço pelo CEP; CPF e nascimento não se repetem; o resumo mostra "Feminino" no lugar de "F".
  * Versão 7.0 — 31/12/2026 / Mudança: a tela da senha não mostra mais a posição na fila (quem espera sem ter feito check-in não entra na conta).
@@ -31,7 +32,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231m';
+  const VERSAO = '20261231n';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -499,7 +500,7 @@
   async function seguirNovo(cpf, nasc) {
     const r = await API.acharFicha({ cpf, nascimento: nasc });
     E.ocupado = false; E.tipo = 'novo'; E.aceite = false; E.form = null; E.errosForm = null; E.sessao = null; E.filhos = [];
-    E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false; E.particularCadastro = false; E.cientePedido = false;
+    E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false; E.particularCadastro = false; E.cientePedido = false; E.verTudoNovo = false;
     E.novoPasso = 0; E.cepPostos = {};
     if (r.achou) { E.ja = { cpf, nascimento: nasc, senha: r.senha, celular: '', email: '', enviado: false }; return ir('jaEnviada'); }
     E.novo = { ...(E.novo?.cpf === cpf ? E.novo : {}), cpf, nascimento: nasc };
@@ -697,16 +698,19 @@
     d.whatsapp = d.zap === 'sim' ? d.celular : d.outroZap;
     seguirParaConfirmar();
   }
+  const RESUMO_NOVO = ['nome', 'nascimento', 'celular', 'email', 'assunto', 'convenio'];
   function telaConfirmarNovo() {
     const d = E.novo;
-    const lin = (C) => { const v = d[C.id]; if (!v || C.id === 'usaConvenio') return null;
+    const lin = (C) => { const v = d[C.id]; if (!v || C.id === 'usaConvenio' || (!E.verTudoNovo && !RESUMO_NOVO.includes(C.id))) return null;
       const texto = C.opcoes ? (C.opcoes.find((o) => o[0] === v) || [v, v])[1] : mostrar[C.tipo] ? mostrar[C.tipo](v) : v;
       return h('tr', {}, h('td', {}, C.rotulo), h('td', {}, h('b', {}, texto))); };
     const aceite = h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', checked: E.aceite, onchange: (ev) => { E.aceite = ev.target.checked; desenhar(); } }),
       h('span', {}, 'Confirmo que os dados estão corretos e autorizo a CSI a usá-los, com as fotos, para o meu cadastro e atendimento.'));
     return {
       conteudo: [h('h1', {}, 'Confirmar'), h('p', { class: 'sub' }, 'Confira o resumo antes de enviar.'),
-        cartao('🙋', 'Seus dados', h('table', { class: 'ck-dados' }, h('tbody', {}, CAMPOS_NOVO.map(lin)))), temFotos() ? cartaoFotos() : null, aceite, erroEl()],
+        cartao('🙋', 'Seus dados', h('table', { class: 'ck-dados' }, h('tbody', {}, CAMPOS_NOVO.map(lin)))),
+        h('button', { class: 'ck-link', type: 'button', 'aria-expanded': String(!!E.verTudoNovo), onclick: () => { E.verTudoNovo = !E.verTudoNovo; desenhar(); } }, E.verTudoNovo ? 'Ver menos' : 'Ver todos os dados'),
+        linhaAnexos(), aceite, erroEl()],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir(antesDeConfirmar()) }, 'Voltar'),
         h('button', { class: 'ck-bt verde', type: 'button', disabled: !E.aceite || E.ocupado, onclick: confirmar }, E.ocupado ? 'Enviando…' : 'Enviar para a recepção')),
     };
@@ -803,8 +807,11 @@
         h('button', { class: 'ck-bt', type: 'button', disabled: !(dispensado || (E.fotos[tipo].length && (tipo !== 'pedido' || E.cientePedido))), onclick: () => { if (i < passos.length - 1) return ir2(i + 1); E.aceite = false; ir('confirmar'); } }, 'Continuar')),
     };
   }
-  const cartaoFotos = () => { const a = E.semPedido || !pedePedido() ? 0 : E.fotos.pedido.length, b = semCarteirinha() ? 0 : E.fotos.carteirinha.length;
-    return cartao('📷', 'Fotos', h('p', { class: 'ck-info' }, `Documento: ${E.fotos.documento.length} · Pedido médico: ${a || 'não enviado'} · Carteirinha: ${b || 'não enviada'}`)); };
+  // Uma linha dizendo o que vai anexado.
+  function linhaAnexos() {
+    const a = temFotos() ? [E.fotos.documento.length ? 'documento' : null, pedePedido() && !E.semPedido && E.fotos.pedido.length ? 'pedido médico' : null, !semCarteirinha() && E.fotos.carteirinha.length ? 'carteirinha' : null].filter(Boolean) : [];
+    return a.length ? h('p', { class: 'ck-info' }, '📎 Vai junto: ' + a.join(', ') + '.') : null;
+  }
 
   // Só formato e erros de digitação conhecidos: se a caixa existe, só mandando uma mensagem para saber.
   const DOMINIO_ERRADO = { 'gmial.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gmal.com': 'gmail.com', 'gmaill.com': 'gmail.com', 'gmail.co': 'gmail.com', 'gmail.com.br': 'gmail.com', 'hotmai.com': 'hotmail.com', 'hotmal.com': 'hotmail.com', 'hotmial.com': 'hotmail.com', 'outlok.com': 'outlook.com', 'yaho.com': 'yahoo.com' };
@@ -884,11 +891,10 @@
       escolhidas.length ? escolhidas.map((m) => h('p', { class: 'ck-info' }, h('b', {}, m.hora), ` · ${m.procedimento}`))
         : h('p', { class: 'ck-info' }, filaOn() ? 'Sem marcação hoje: você entra na fila de quem não tem marcação.' : 'Nenhuma marcação escolhida.'),
       escolhidas.length && E.opcoes.faz_checkin !== 'sim' ? h('p', { class: 'ck-aviso' }, 'A recepção registra a sua chegada: depois de confirmar, avise que você chegou.') : null);
-    const anexos = temFotos() ? [E.fotos.documento.length ? 'documento' : null, pedePedido() && !E.semPedido && E.fotos.pedido.length ? 'pedido médico' : null, !semCarteirinha() && E.fotos.carteirinha.length ? 'carteirinha' : null].filter(Boolean) : [];
     const aceite = h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', checked: E.aceite, onchange: (ev) => { E.aceite = ev.target.checked; desenhar(); } }),
       h('span', {}, 'Confirmo que sou o paciente (ou o responsável por ele) e que os dados estão corretos.'));
     return {
-      conteudo: [h('h1', {}, 'Confirmar'), marc, resumo, anexos.length ? h('p', { class: 'ck-info' }, '📎 Vai junto: ' + anexos.join(', ') + '.') : null, aceite, erroEl()],
+      conteudo: [h('h1', {}, 'Confirmar'), marc, resumo, linhaAnexos(), aceite, erroEl()],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir(antesDeConfirmar()) }, 'Voltar'),
         h('button', { class: 'ck-bt verde', type: 'button', disabled: !E.aceite || E.ocupado, onclick: confirmar }, E.ocupado ? 'Enviando…' : 'Confirmar check-in')),
     };
@@ -974,7 +980,7 @@
   }
 
   function recomecar() {
-    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, particularCadastro: false, fotoPasso: 0, cientePedido: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, novoPasso: 0, cepPostos: {}, ja: null, verTudo: false });
+    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, particularCadastro: false, fotoPasso: 0, cientePedido: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, novoPasso: 0, cepPostos: {}, verTudoNovo: false, ja: null, verTudo: false });
     desenhar();
   }
 

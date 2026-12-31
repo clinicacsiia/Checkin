@@ -112,7 +112,10 @@ try {
   await anexar('carteirinha'); await page.locator('img[alt="Carteirinha do convênio, foto 1"]').waitFor();
   await page.screenshot({ path: path.join(saida, 'np-2-fotos.png'), fullPage: true });
   await seguir.click();
-  assert.match(await page.locator('main').innerText(), /Sexo\s*Feminino/);
+  const resumo = await page.locator('main').innerText();
+  assert.match(resumo, /Vai junto: documento, pedido médico, carteirinha/); assert.doesNotMatch(resumo, /CEP|Sexo/, 'resumo curto');
+  await page.getByRole('button', { name: 'Ver todos os dados' }).click();
+  assert.match(await page.locator('main').innerText(), /Sexo\s*Feminino[\s\S]*CEP/);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Enviar para a recepção' }).click();
   await page.getByRole('heading', { name: 'Você está na fila' }).waitFor();
