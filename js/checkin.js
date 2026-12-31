@@ -1,8 +1,9 @@
 /*
  * FLUXOGRAMA: entrada (toques e digitação do paciente) -> validação (formato: CPF, datas, celular, CEP, e-mail)
- *   -> lógica (etapas: início > identificação > marcações > conferir > corrigir > confirmar > pronto; só a TELA, sem regra de negócio.
- *      Com a chave de fila ligada no servidor (estado().fila = 'sim') há DUAS PORTAS: "tenho marcação" (… > marcações > contato > conferir > …) e "vim sem marcação" (dados > contato > confirmar > pronto))
+ *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
+ *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 6.0 — 31/12/2026 / Mudança: a primeira tela pede só CPF e nascimento e o sistema escolhe o caminho sozinho (paciente, ficha já enviada ou primeira vez). Saíram as portas e o "vim sem marcação".
  * Versão 5.0 — 28/12/2026 / Mudança: "não sou paciente" pede CPF + nascimento antes; quem já é paciente vai para o fluxo de paciente; quem já enviou só manda foto nova ou corrige celular e e-mail.
  * Versão 4.5 — 28/12/2026 / Mudança: leitura de foto mais tolerante; o erro diz formato e tamanho.
  * Versão 4.4 — 28/12/2026 / Mudança: fotos com dois botões, câmera e galeria (no Android a câmera não aparecia).
@@ -18,7 +19,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261228k';
+  const VERSAO = '20261231a';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -100,27 +101,28 @@
   // ---------- estado ----------
   const E = { etapa: 'inicio', tipo: null, contato: null, sessao: null, filhos: [], opcoes: { modo: 'nao', grava: 'nao', faz_checkin: 'nao', fila: 'nao', ficha: 'nao' }, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '' };
   const raiz = document.getElementById('app');
+  let estadoServidor = null;
 
-  // Fila ligada no servidor = duas portas (tipo 'marcacao' ou 'sem'). Desligada = o check-in de sempre.
+  // Fila ligada no servidor = passo do contato e senha no fim. tipo 'novo' = não achado no Klingo (ficha para a recepção).
   // A decisão é TOMADA ao sair da tela inicial e não muda no meio do fluxo (a resposta do servidor pode chegar depois do primeiro toque).
   const filaOn = () => (E.etapa === 'inicio' ? E.opcoes.fila === 'sim' : E.usaFila === true);
-  // Ficha ligada = "Não sou paciente" e o passo das fotos (também decidido ao sair da tela inicial).
+  // Ficha ligada = cadastro de primeira vez e o passo das fotos (também decidido ao sair da tela inicial).
   const fichaOn = () => (E.etapa === 'inicio' ? E.opcoes.ficha === 'sim' : E.usaFicha === true);
-  // Fotos: sempre no check-in com marcação; para quem veio sem marcação ou não é paciente, só para exame/consulta ou marcação.
+  // Fotos: o pedido médico, para quem é novo, só quando o assunto é exame/consulta ou marcação.
   const pedePedido = () => E.tipo !== 'novo' || ['exame', 'marcar'].includes(E.novo?.assunto);
-  const pedeFotos = () => fichaOn() && (E.tipo === 'novo' ? true : E.tipo === 'sem' && filaOn() ? ['exame', 'marcar'].includes(E.dados?.motivo) : true);
+  const pedeFotos = () => fichaOn();
   const temFotos = () => pedeFotos() && (E.fotos.documento.length > 0 || pedePedido() && !E.semPedido && E.fotos.pedido.length > 0 || !semCarteirinha() && E.fotos.carteirinha.length > 0);
   const semCarteirinha = () => (E.tipo === 'novo' ? E.novo?.usaConvenio === 'particular' : E.particular);
   const etapas = () => {
     if (E.etapa === 'jaEnviada') return ['antes', 'jaEnviada'];
     const base = E.tipo === 'novo' ? ['antes', 'novo', 'confirmar', 'pronto'] : !filaOn() ? ['identificacao', 'marcacoes', 'conferir', 'confirmar', 'pronto']
-      : E.tipo === 'sem' ? ['dados', 'contato', 'confirmar', 'pronto'] : ['identificacao', 'marcacoes', 'contato', 'conferir', 'confirmar', 'pronto'];
+      : ['identificacao', 'marcacoes', 'contato', 'conferir', 'confirmar', 'pronto'];
     if (pedeFotos()) base.splice(base.indexOf('confirmar'), 0, 'fotos');
     return base;
   };
-  const antesDeConfirmar = () => (pedeFotos() ? 'fotos' : E.tipo === 'novo' ? 'novo' : E.tipo === 'sem' && filaOn() ? 'contato' : 'conferir');
+  const antesDeConfirmar = () => (pedeFotos() ? 'fotos' : E.tipo === 'novo' ? 'novo' : 'conferir');
   const seguirParaConfirmar = () => ir(pedeFotos() ? 'fotos' : 'confirmar');
-  const NOMES = { antes: 'Identificação', jaEnviada: 'Já recebemos', novo: 'Seu cadastro', fotos: 'Fotos', identificacao: 'Identificação', dados: 'Seus dados', quem: 'Quem vai ser atendido', marcacoes: 'Marcações de hoje', contato: 'Contato', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
+  const NOMES = { antes: 'Identificação', jaEnviada: 'Já recebemos', novo: 'Seu cadastro', fotos: 'Fotos', identificacao: 'Identificação', quem: 'Quem vai ser atendido', marcacoes: 'Marcações de hoje', contato: 'Contato', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
   const ASSUNTOS = [['exame', 'Fazer um exame ou consulta (sem marcação)'], ['marcar', 'Marcar um exame ou consulta'], ['resultado', 'Buscar resultado ou laudo'], ['outro', 'Outro assunto']];
   const assuntoTxt = (cod) => (ASSUNTOS.find((a) => a[0] === cod) || [0, ''])[1];
   const NOME_FILA = { com_marcacao: 'Fila de quem tem marcação', sem_marcacao: 'Fila de quem não tem marcação' };
@@ -196,8 +198,8 @@
   function desenhar() {
     if (E.fim3d) { E.fim3d(); E.fim3d = null; }
     const corpo = h('main', { class: 'ck-corpo', id: 'corpo' });
-    const telas = { inicio: telaInicio, identificacao: telaIdentificacao, dados: telaDados, quem: telaQuem, marcacoes: telaMarcacoes, contato: telaContato, antes: telaAntes, jaEnviada: telaJaEnviada, novo: telaNovo, fotos: telaFotos, conferir: telaConferir, corrigir: telaCorrigir,
-      confirmar: E.tipo === 'novo' ? telaConfirmarNovo : E.tipo === 'sem' && filaOn() ? telaConfirmarSem : telaConfirmar, pronto: E.tipo === 'novo' || (E.tipo === 'sem' && filaOn()) ? telaProntoSem : telaPronto };
+    const telas = { inicio: telaInicio, quem: telaQuem, marcacoes: telaMarcacoes, contato: telaContato, jaEnviada: telaJaEnviada, novo: telaNovo, fotos: telaFotos, conferir: telaConferir, corrigir: telaCorrigir,
+      confirmar: E.tipo === 'novo' ? telaConfirmarNovo : telaConfirmar, pronto: E.tipo === 'novo' ? telaProntoNovo : telaPronto };
     const { conteudo, botoes } = telas[E.etapa]();
     corpo.append(...conteudo.filter(Boolean));
     raiz.replaceChildren(...[progresso(), corpo, botoes].filter(Boolean));
@@ -207,43 +209,24 @@
     if (E.etapa === 'pronto') montarCena3d();
   }
 
+  // Uma porta só: CPF + nascimento. Quem decide o caminho é o sistema, não o paciente.
   function telaInicio() {
-    if (filaOn()) return telaInicioFila();
+    const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); identificar(form); } },
+      campoTexto({ id: 'cpf', rotulo: 'CPF do paciente', inputmode: 'numeric', placeholder: '000.000.000-00', mascara: 'cpf', valor: E.cpfDigitado || '' }),
+      campoTexto({ id: 'nasc', rotulo: 'Data de nascimento', inputmode: 'numeric', placeholder: 'DD/MM/AAAA', mascara: 'data', valor: E.nascDigitado || '' }),
+      h('button', { type: 'submit', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' }, 'Continuar'),   // Enter/"ir" do teclado envia
+      erroEl());
     return {
       conteudo: [h('div', { class: 'ck-hero' },
         h('img', { src: 'img/logo-csi.svg', alt: 'CSI - Clínica de Saúde e Imagem', width: 180, height: 60 }),
         h('h1', {}, 'Faça seu check-in'),
-        h('p', { class: 'sub' }, 'Avise que você chegou e confira seus dados. Leva menos de 2 minutos.'),
-        h('ol', { class: 'ck-passos' },
-          h('li', {}, h('span', { class: 'n' }, '1'), 'Informe seu CPF e sua data de nascimento'),
-          h('li', {}, h('span', { class: 'n' }, '2'), 'Veja suas marcações de hoje'),
-          h('li', {}, h('span', { class: 'n' }, '3'), 'Confira e, se precisar, corrija seu cadastro'),
-          h('li', {}, h('span', { class: 'n' }, '4'), 'Pronto: aguarde ser chamado')),
-        h('div', { class: 'ck-marca' }, h('img', { src: 'img/marca/logo-desenvoar.jpg', alt: 'Desenvoar - Núcleo Pediátrico', width: 640, height: 433 }),
-          h('p', {}, 'Pediatria: atendimento do ', h('b', {}, 'Núcleo Pediátrico Desenvoar'), ', dentro da CSI.')),
-        h('p', { class: 'ck-info' }, 'Seus dados são usados só para o seu atendimento na CSI e não ficam guardados neste aparelho.'))],
-      botoes: rodape(fichaOn() ? h('button', { class: 'ck-bt sec', type: 'button', onclick: irNovo }, 'Não sou paciente') : null,
-        h('button', { class: 'ck-bt', type: 'button', onclick: () => { E.tipo = null; ir('identificacao'); } }, 'Começar')),
-    };
-  }
-
-  // Duas portas: quem tem marcação (identifica no Klingo) e quem veio sem marcação (só nome, assunto e contato).
-  function telaInicioFila() {
-    const porta = (tipo, ic, titulo, texto) => h('button', { class: 'ck-op grande', type: 'button', onclick: () => { if (tipo === 'novo') return irNovo(); E.tipo = tipo; ir(tipo === 'marcacao' ? 'identificacao' : 'dados'); } },
-      h('span', { class: 'ic', 'aria-hidden': 'true' }, ic), h('span', { class: 'tx' }, h('b', {}, titulo), h('small', {}, texto)));
-    return {
-      conteudo: [h('div', { class: 'ck-hero' },
-        h('img', { src: 'img/logo-csi.svg', alt: 'CSI - Clínica de Saúde e Imagem', width: 180, height: 60 }),
-        h('h1', {}, 'Faça seu check-in'),
-        h('p', { class: 'sub' }, 'Avise que você chegou, entre na fila e deixe seu contato. Leva menos de 2 minutos.')),
-        h('div', { class: 'ck-lista', role: 'group', 'aria-label': 'Como você veio' },
-          porta('marcacao', '🎫', 'Tenho marcação para hoje', 'Informo meu CPF e minha data de nascimento. Entro na fila de quem tem marcação.'),
-          porta('sem', '🙋', 'Vim sem marcação', 'Informo meu nome e o que preciso. Entro na fila de quem não tem marcação.'),
-          fichaOn() ? porta('novo', '🆕', 'Não sou paciente', 'Primeira vez na clínica. Deixo meus dados para a recepção fazer o cadastro.') : null),
+        h('p', { class: 'sub' }, 'Digite o CPF e a data de nascimento de quem vai ser atendido.')),
+        form,
+        h('p', { class: 'ck-info' }, 'Paciente sem CPF? Fale com a recepção.'),
         h('div', { class: 'ck-hero' }, h('div', { class: 'ck-marca' }, h('img', { src: 'img/marca/logo-desenvoar.jpg', alt: 'Desenvoar - Núcleo Pediátrico', width: 640, height: 433 }),
           h('p', {}, 'Pediatria: atendimento do ', h('b', {}, 'Núcleo Pediátrico Desenvoar'), ', dentro da CSI.'))),
         h('p', { class: 'ck-info' }, 'Seus dados são usados só para o seu atendimento na CSI e não ficam guardados neste aparelho.')],
-      botoes: null,
+      botoes: rodape(h('button', { class: 'ck-bt', type: 'button', disabled: E.ocupado, onclick: () => identificar(form) }, E.ocupado ? 'Conferindo…' : 'Continuar')),
     };
   }
 
@@ -270,21 +253,6 @@
       h('label', { for: id }, o.rotulo), sel, o.erro ? h('span', { class: 'msg' }, o.erro) : null);
   }
 
-  function telaIdentificacao() {
-    const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); identificar(form); } },
-      campoTexto({ id: 'cpf', rotulo: 'CPF do paciente', inputmode: 'numeric', placeholder: '000.000.000-00', mascara: 'cpf', valor: E.cpfDigitado || '' }),
-      campoTexto({ id: 'nasc', rotulo: 'Data de nascimento', inputmode: 'numeric', placeholder: 'DD/MM/AAAA', mascara: 'data', valor: E.nascDigitado || '' }),
-      erroEl());
-    return {
-      conteudo: [cena('identificacao', 'Desenho de um documento e de um celular'), h('h1', {}, 'Quem está chegando?'),
-        h('p', { class: 'sub' }, 'Digite o CPF e a data de nascimento de quem vai ser atendido.'),
-        form, fichaOn() ? h('button', { class: 'ck-link', type: 'button', onclick: irNovo }, 'Não sou paciente') : null],
-      botoes: rodape(
-        h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('inicio') }, 'Voltar'),
-        h('button', { class: 'ck-bt', type: 'button', disabled: E.ocupado, onclick: () => identificar(form) }, E.ocupado ? 'Conferindo…' : 'Continuar')),
-    };
-  }
-
   async function identificar(form) {
     if (E.ocupado) return;
     E.cpfDigitado = form.cpf.value; E.nascDigitado = form.nasc.value;
@@ -293,15 +261,18 @@
     if (!nasc) { E.erro = 'Digite a data de nascimento assim: 20/05/1990.'; return desenhar(); }
     E.ocupado = true; E.erro = ''; desenhar();
     try {
+      await estadoServidor;   // o caminho depende do que está ligado no servidor
       const r = await API.identificar({ cpf, nascimento: nasc });
       if (!r.ok) {
+        // Não achou no Klingo: segue sozinho para a ficha (ou para "já recebemos").
+        if ((r.motivo === 'nao_encontrado' || r.motivo === 'divergente') && E.opcoes.ficha === 'sim') return await seguirNovo(cpf, nasc);
         E.ocupado = false;
         // 'divergente' e 'nao_encontrado' recebem a MESMA mensagem: não revelar quem tem cadastro.
         E.erro = { bloqueado: 'Muitas tentativas. Procure a recepção.', desligado: 'O check-in pelo celular ainda não está disponível. Procure a recepção.', pre_cadastro: 'Seu cadastro ainda está incompleto no sistema. Procure a recepção.', erro: 'O sistema da clínica não respondeu. Tente de novo ou procure a recepção.' }[r.motivo]
           || 'Não encontramos esse CPF com essa data de nascimento. Confira os dados ou procure a recepção.';
         return desenhar();
       }
-      E.sessao = r.sessao;
+      E.sessao = r.sessao; E.tipo = null;
       E.filhos = API.filhos ? await API.filhos(E.sessao).catch(() => []) : [];
       if (E.filhos.length) { E.ocupado = false; return ir('quem'); }   // responsável com filhos: pergunta quem vai ser atendido
       await carregar();
@@ -321,14 +292,12 @@
     ir('marcacoes');
   }
 
-  const avisoPaciente = () => h('p', { class: 'ck-aviso', role: 'status' }, 'Você já é paciente: não precisa fazer cadastro novo. Confira seus dados, celular e e-mail, e corrija o que estiver errado.');
-
   function telaQuem() {
     const opcao = (ic, titulo, sub, id) => h('button', { class: 'ck-op', type: 'button', disabled: E.ocupado, onclick: () => escolherPaciente(id) },
       h('span', { class: 'ic', 'aria-hidden': 'true' }, ic), h('span', { class: 'tx' }, h('b', {}, titulo), h('small', {}, sub)));
     const nome = (n) => (n ? n.charAt(0) + n.slice(1).toLowerCase() : '');
     return {
-      conteudo: [E.jaPaciente ? avisoPaciente() : null, h('h1', {}, 'Quem vai ser atendido?'), h('p', { class: 'sub' }, 'Escolha o paciente. Dá para fazer o check-in de um de cada vez.'),
+      conteudo: [h('h1', {}, 'Quem vai ser atendido?'), h('p', { class: 'sub' }, 'Escolha o paciente. Dá para fazer o check-in de um de cada vez.'),
         h('div', { class: 'ck-lista', role: 'group', 'aria-label': 'Pacientes' },
           opcao('🙋', 'Eu mesmo(a)', 'O meu próprio atendimento', null),
           E.filhos.map((f) => opcao('🧒', nome(f.nome), f.nascimento ? 'Nascido(a) em ' + dataBr(f.nascimento) : 'Filho(a)', f.id))),
@@ -362,7 +331,7 @@
       }, h('span', { class: 'ic', 'aria-hidden': 'true' }, '🩺'), h('span', { class: 'tx' }, h('b', {}, `${m.hora} · ${m.procedimento}`), h('small', {}, `${m.profissional} · ${m.unidade}`), h('small', {}, 'Marcação nº ', h('span', { class: 'ck-num' }, String(m.id)))))))
       : h('p', { class: 'ck-aviso' }, filaOn() ? 'Não achamos marcação para hoje. Você pode conferir seus dados e entrar na fila de quem não tem marcação; a recepção vai ajudar.' : 'Não achamos marcação para hoje. Você pode conferir seus dados mesmo assim; depois, procure a recepção.');
     return {
-      conteudo: [E.jaPaciente ? avisoPaciente() : null, cena('marcacoes', 'Desenho de um calendário com dois itens marcados'), h('h1', {}, `Olá, ${primeiroNome()}!`), h('p', { class: 'sub' }, 'Estas são as suas marcações de hoje. Toque para tirar alguma do check-in.'), lista],
+      conteudo: [cena('marcacoes', 'Desenho de um calendário com dois itens marcados'), h('h1', {}, `Olá, ${primeiroNome()}!`), E.marcacoes.length ? h('p', { class: 'sub' }, 'Estas são as suas marcações de hoje. Toque para tirar alguma do check-in.') : null, lista],
       botoes: rodape(E.filhos.length ? h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('quem') }, 'Trocar paciente') : h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Não sou eu'), h('button', { class: 'ck-bt', type: 'button', onclick: () => { if (filaOn()) iniciarContato(); ir(filaOn() ? 'contato' : 'conferir'); } }, 'Continuar')),
     };
   }
@@ -398,7 +367,7 @@
     };
   }
 
-  // ---------- contato: celular, WhatsApp, telefone e e-mail (as duas portas passam por aqui) ----------
+  // ---------- contato: celular, WhatsApp, telefone e e-mail ----------
   function iniciarContato() {
     if (E.contato) return;
     const c = (E.atual && E.atual.contato) || {};
@@ -423,7 +392,7 @@
     return {
       conteudo: [h('h1', {}, 'Como podemos falar com você?'),
         h('p', { class: 'sub' }, 'Usamos só para avisar sobre o seu atendimento, resultados e remarcações.'), form],
-      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => { E.form = null; E.errosForm = null; ir(E.tipo === 'sem' ? 'dados' : 'marcacoes'); } }, 'Voltar'),
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => { E.form = null; E.errosForm = null; ir('marcacoes'); } }, 'Voltar'),
         h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarContato(form) }, 'Continuar')),
     };
   }
@@ -442,69 +411,18 @@
     E.contato = { celular: dig(lido.celular), telefone: dig(lido.telefone), email: lido.email.toLowerCase(), zap: lido.zap, outroZap: lido.zap === 'outro' ? dig(lido.outroZap) : '' };
     if (E.atual) Object.assign(E.atual.contato, { celular: E.contato.celular, telefone: E.contato.telefone, email: E.contato.email });   // vira correção do cadastro no Klingo (se mudou)
     E.form = null; E.errosForm = null;
-    if (E.tipo === 'sem') seguirParaConfirmar(); else ir('conferir');
+    ir('conferir');
   }
 
-  // ---------- porta "vim sem marcação": nome e o que precisa (nada é lido do Klingo) ----------
-  function telaDados() {
-    const er = E.errosForm || {}, d = E.dados || {};
-    const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarDados(form); } },
-      h('div', { class: 'ck-grade' },
-        campoTexto({ id: 'nome', rotulo: 'Nome completo', largo: true, autocomplete: 'name', max: 120, valor: valorForm('nome', d.nome || ''), erro: er.nome }),
-        campoSelect({ id: 'motivo', rotulo: 'O que você precisa?', largo: true, opcoes: ASSUNTOS, valor: valorForm('motivo', d.motivo || ''), erro: er.motivo })));
-    return {
-      conteudo: [h('h1', {}, 'Vim sem marcação'),
-        h('p', { class: 'sub' }, 'Conte quem é você e o que precisa. Você entra na fila e a recepção chama por ordem de chegada.'), form],
-      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Voltar'), h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarDados(form) }, 'Continuar')),
-    };
-  }
-
-  function salvarDados(form) {
-    const v = (id) => String(form.elements[id]?.value || '').trim();
-    const lido = { nome: v('nome'), motivo: v('motivo') }, erros = {};
-    if (lido.nome.split(/\s+/).filter((x) => x.length > 1).length < 2) erros.nome = 'Digite nome e sobrenome.';
-    if (!lido.motivo) erros.motivo = 'Escolha uma opção.';
-    if (Object.keys(erros).length) { E.form = lido; E.errosForm = erros; desenhar(); const p = raiz.querySelector('[aria-invalid="true"]'); if (p) p.focus(); return; }
-    E.dados = { nome: lido.nome.replace(/\s+/g, ' ').toUpperCase(), motivo: lido.motivo };
-    E.form = null; E.errosForm = null; iniciarContato(); ir('contato');
-  }
-
-  // ---------- "Não sou paciente": tudo o que a recepção precisa para fazer o cadastro (nada é lido do Klingo) ----------
-  function irNovo() { E.tipo = 'novo'; E.erro = ''; E.form = null; E.errosForm = null; ir('antes'); }
-  // Antes do formulário: CPF + nascimento. Quem já enviou não preenche de novo (e não vê o que enviou: esses dois dados são fáceis de descobrir).
-  function telaAntes() {
-    const a = E.antes || {}, er = E.errosForm || {};
-    const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); seguirAntes(form); } }, h('div', { class: 'ck-grade' },
-      campoTexto({ id: 'cpf', rotulo: 'CPF', mascara: 'cpf', inputmode: 'numeric', valor: mostrar.cpf(a.cpf || ''), erro: er.cpf }),
-      campoTexto({ id: 'nascimento', rotulo: 'Data de nascimento', mascara: 'data', inputmode: 'numeric', valor: a.data || '', erro: er.nascimento })));
-    return {
-      conteudo: [h('h1', {}, 'Primeira vez na clínica'), h('p', { class: 'sub' }, 'Digite o CPF e a data de nascimento de quem vai ser atendido.'), form],
-      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Voltar'), h('button', { class: 'ck-bt', type: 'button', disabled: E.ocupado, onclick: () => seguirAntes(form) }, E.ocupado ? 'Aguarde…' : 'Continuar')),
-    };
-  }
-  async function seguirAntes(form) {
-    if (E.ocupado) return;
-    const cpf = dig(form.elements.cpf.value), data = form.elements.nascimento.value, nasc = dataIso(data), erros = {};
-    if (!ehCpf(cpf)) erros.cpf = cpf ? 'Confira o CPF.' : 'Campo obrigatório.';
-    if (!nasc || nasc > hojeIso()) erros.nascimento = data ? 'Data assim: 20/05/1990.' : 'Campo obrigatório.';
-    E.antes = { cpf, data };
-    if (erros.cpf || erros.nascimento) { E.errosForm = erros; desenhar(); const p = raiz.querySelector('[aria-invalid="true"]'); if (p) p.focus(); return; }
-    E.errosForm = null; E.ocupado = true; desenhar();
-    // Primeiro: já é paciente no Klingo? Então segue o fluxo de paciente (confere e corrige o cadastro, anexa documentos). Falhou a consulta = segue como novo.
-    const p = await API.identificar({ cpf, nascimento: nasc });
-    if (p.ok) {
-      E.tipo = filaOn() ? 'marcacao' : null; E.jaPaciente = true; E.sessao = p.sessao;
-      try {
-        E.filhos = API.filhos ? await API.filhos(E.sessao).catch(() => []) : [];
-        if (E.filhos.length) { E.ocupado = false; return ir('quem'); }
-        return await carregar();
-      } catch (e) { E.ocupado = false; E.cpfDigitado = mostrar.cpf(cpf); E.nascDigitado = data; return ir('identificacao'); }
-    }
-    E.busca = p.motivo === 'nao_encontrado' ? { chave: cpf + nasc, postos: {}, achou: false } : null;   // não repete a mesma consulta no formulário
+  // ---------- primeira vez: não achado no Klingo com esse CPF + nascimento ----------
+  // Quem já enviou a ficha não preenche de novo (e não vê o que enviou: esses dois dados são fáceis de descobrir).
+  async function seguirNovo(cpf, nasc) {
     const r = await API.acharFicha({ cpf, nascimento: nasc });
-    E.ocupado = false;
-    if (r.achou) { E.ja = { cpf, nascimento: nasc, senha: r.senha, celular: '', email: '', enviado: false }; E.fotos = { documento: [], pedido: [], carteirinha: [] }; return ir('jaEnviada'); }
-    E.novo = { ...E.novo, cpf, nascimento: nasc };
+    E.ocupado = false; E.tipo = 'novo'; E.aceite = false; E.form = null; E.errosForm = null; E.sessao = null; E.filhos = [];
+    E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false;
+    E.busca = { chave: cpf + nasc, postos: {}, achou: false };   // não repete a mesma consulta no formulário
+    if (r.achou) { E.ja = { cpf, nascimento: nasc, senha: r.senha, celular: '', email: '', enviado: false }; return ir('jaEnviada'); }
+    E.novo = { ...(E.novo?.cpf === cpf ? E.novo : {}), cpf, nascimento: nasc };
     ir('novo');
   }
   function telaJaEnviada() {
@@ -577,9 +495,10 @@
     const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarNovo(form); } }, h('div', { class: 'ck-grade' }, campos));
     form.addEventListener('input', (ev) => { if (['cpf', 'nascimento', 'celular'].includes(ev.target.name)) buscarCadastro(form); });
     return {
-      conteudo: [h('h1', {}, 'Primeira vez na clínica'), h('p', { class: 'sub' }, 'Preencha seus dados. A recepção usa para fazer o seu cadastro e falar com você.'),
+      conteudo: [h('h1', {}, 'Primeira vez na clínica'), h('p', { class: 'sub' }, 'Não achamos cadastro com esse CPF e essa data de nascimento. Preencha seus dados para a recepção fazer o seu cadastro.'),
+        h('p', { class: 'ck-info' }, `Já veio aqui antes? Toque em Voltar e confira o CPF e a data (${dataBr(d.nascimento)}).`),
         h('p', { class: 'ck-aviso', id: 'achou', role: 'status', hidden: !E.busca?.achou }, E.busca?.achou ? ACHOU : ''), form],
-      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('antes') }, 'Voltar'), h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarNovo(form) }, 'Continuar')),
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir('inicio') }, 'Voltar'), h('button', { class: 'ck-bt', type: 'button', onclick: () => salvarNovo(form) }, 'Continuar')),
     };
   }
   // Com CPF, nascimento e celular preenchidos, procura o cadastro no Klingo (o servidor só entrega se CPF e nascimento conferirem) e completa SÓ o que está vazio.
@@ -703,7 +622,7 @@
   function telaFotos() {
     const marcar = (chave, texto) => h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', id: 'f-' + chave, checked: E[chave], onchange: (ev) => { E[chave] = ev.target.checked; desenhar(); } }), h('span', {}, texto));
     const okDoc = E.fotos.documento.length > 0, okPedido = !pedePedido() || E.semPedido || E.fotos.pedido.length > 0, okCart = semCarteirinha() || E.fotos.carteirinha.length > 0;
-    const voltar = E.tipo === 'novo' ? 'novo' : E.tipo === 'sem' && filaOn() ? 'contato' : 'conferir';
+    const voltar = E.tipo === 'novo' ? 'novo' : 'conferir';
     return {
       conteudo: [h('h1', {}, 'Fotos dos documentos'), h('p', { class: 'sub' }, 'Fotografe o papel inteiro, com boa luz, para a recepção conseguir ler.'),
         blocoFotos('documento'), !pedePedido() || E.semPedido ? null : blocoFotos('pedido'), pedePedido() ? marcar('semPedido', 'Não tenho pedido médico') : null,
@@ -775,22 +694,6 @@
     return h('table', { class: 'ck-dados' }, h('tbody', {}, lin('Celular', mostrar.fone(c.celular)), lin('WhatsApp', zap), lin('Telefone fixo', mostrar.fone(c.telefone)), lin('E-mail', c.email)));
   }
 
-  // Porta "vim sem marcação": resumo e envio.
-  function telaConfirmarSem() {
-    const d = E.dados;
-    const aceite = h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', checked: E.aceite, onchange: (ev) => { E.aceite = ev.target.checked; desenhar(); } }),
-      h('span', {}, 'Confirmo que os dados estão corretos e que a clínica pode falar comigo por esses contatos.'));
-    return {
-      conteudo: [h('h1', {}, 'Confirmar'), h('p', { class: 'sub' }, 'Confira o resumo antes de entrar na fila.'),
-        cartao('🙋', 'Você', h('table', { class: 'ck-dados' }, h('tbody', {}, h('tr', {}, h('td', {}, 'Nome'), h('td', {}, h('b', {}, d.nome))), h('tr', {}, h('td', {}, 'Precisa de'), h('td', {}, h('b', {}, assuntoTxt(d.motivo))))))),
-        cartao('📱', 'Como falamos com você', tabelaContato()),
-        cartao('🚶', 'Fila', h('p', { class: 'ck-info' }, 'Você vai entrar na fila de quem não tem marcação. A recepção chama por ordem de chegada.')),
-        aceite, erroEl()],
-      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir(antesDeConfirmar()) }, 'Voltar'),
-        h('button', { class: 'ck-bt verde', type: 'button', disabled: !E.aceite || E.ocupado, onclick: confirmar }, E.ocupado ? 'Enviando…' : 'Entrar na fila')),
-    };
-  }
-
   function telaConfirmar() {
     if (faltando().length) { E.etapa = 'conferir'; return telaConferir(); }
     const a = alteracoes(), chaves = Object.keys(a);
@@ -827,14 +730,6 @@
           return desenhar();
         }
         E.resultado = { gravados: [], pendentes: [], checkin: [], fila: r.fila };
-      } else if (E.tipo === 'sem' && filaOn()) {
-        const r = await API.entrarSemMarcacao({ nome: E.dados.nome, motivo: E.dados.motivo, contato: contatoParaApi(), fotos: temFotos() ? fotosParaApi() : undefined });
-        if (!r.ok) {
-          E.ocupado = false;
-          E.erro = { desligado: 'A fila pelo celular ainda não está disponível. Procure a recepção.', bloqueado: 'Muitos check-ins agora. Procure a recepção.' }[r.motivo] || 'Não conseguimos entrar na fila. Tente de novo ou procure a recepção.';
-          return desenhar();
-        }
-        E.resultado = { gravados: [], pendentes: [], checkin: [], fila: r.fila };
       } else {
         // As fotos vão ANTES do confirmar (a sessão ainda está aberta). Falha nas fotos não trava o check-in: a tela avisa para mostrar na recepção.
         const fotosFalharam = temFotos() && !E.fotosEnviadas && !(await API.enviarDocumentos(E.sessao, { marcacoes: [...E.escolhidas], contato: contatoParaApi(), fotos: fotosParaApi() })).ok;
@@ -856,14 +751,14 @@
       h('small', {}, 'A posição pode mudar enquanto você espera.'));
   }
 
-  function telaProntoSem() {
+  function telaProntoNovo() {
     const f = E.resultado && E.resultado.fila;
     return {
       conteudo: [cena('pronto', 'Desenho de um selo verde de confirmação com confete'),
         h('div', { class: 'ck-status ' + (f ? 'ok' : 'pre'), role: 'status' },
           f && window.CSI_CENAS ? null : h('div', { class: 'grande', 'aria-hidden': 'true' }, f ? '✅' : '⚠️'),
-          h('h1', {}, f ? 'Você está na fila' : E.tipo === 'novo' ? 'Dados enviados' : 'Procure a recepção'),
-          h('p', {}, f ? 'Aguarde: você será chamado pelo nome ou pela senha.' : E.tipo === 'novo' ? 'A recepção já recebeu seus dados. Diga na recepção que você chegou.' : 'Não conseguimos colocar você na fila. Diga na recepção que você chegou.')),
+          h('h1', {}, f ? 'Você está na fila' : 'Dados enviados'),
+          h('p', {}, f ? 'Aguarde: você será chamado pelo nome ou pela senha.' : 'A recepção já recebeu seus dados. Diga na recepção que você chegou.')),
         f ? cartaoSenha(f) : null],
       botoes: rodape(h('button', { class: 'ck-bt', type: 'button', onclick: recomecar }, 'Concluir')),
     };
@@ -904,12 +799,13 @@
   }
 
   function recomecar() {
-    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, dados: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null, antes: null, ja: null, jaPaciente: false });
+    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null, ja: null });
     desenhar();
   }
 
   if (!API) { raiz.textContent = 'Integração não carregada.'; return; }
   document.documentElement.dataset.versao = VERSAO;
-  if (API.estado) API.estado().then((o) => { E.opcoes = Object.assign(E.opcoes, o || {}); if (E.etapa === 'inicio') desenhar(); }).catch(() => {});   // a tela inicial muda se a fila estiver ligada
+  // A tela inicial não depende da resposta, então não redesenha (não apaga o que a pessoa está digitando).
+  estadoServidor = API.estado ? API.estado().then((o) => { E.opcoes = Object.assign(E.opcoes, o || {}); }).catch(() => {}) : null;
   desenhar();
 })();

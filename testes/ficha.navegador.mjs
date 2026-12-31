@@ -31,19 +31,15 @@ await page.route('**/functions/v1/checkin-klingo', (route) => {
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDK+mmZQAAAABJRU5ErkJggg==', 'base64');
 const anexar = (tipo) => page.locator('#f-foto-' + tipo).setInputFiles({ name: 'f.png', mimeType: 'image/png', buffer: png });
 try {
-  await page.goto(pathToFileURL(path.join(raiz, 'index.html')).href);
-  await page.getByRole('button', { name: /Não sou paciente/ }).click();
-  await page.getByRole('button', { name: 'Continuar' }).click();
-  assert.match(await page.locator('#c-cpf .msg').innerText(), /obrigat/i);
-  // quem já é paciente: vai para o fluxo de paciente
-  await page.locator('#f-cpf').pressSequentially('52998224725'); await page.locator('#f-nascimento').pressSequentially('10031985');
-  await page.getByRole('button', { name: 'Continuar' }).click();
-  await page.getByText('Você já é paciente').waitFor();
-  await page.goto(pathToFileURL(path.join(raiz, 'index.html')).href);
-  await page.getByRole('button', { name: /Não sou paciente/ }).click();
-  // quem já enviou: só foto nova, celular ou e-mail
-  await page.locator('#f-cpf').pressSequentially('39053344705'); await page.locator('#f-nascimento').pressSequentially('01011970');
-  await page.getByRole('button', { name: 'Continuar' }).click();
+  const inicio = pathToFileURL(path.join(raiz, 'index.html')).href;
+  const entrar = async (cpf, nasc) => { await page.locator('#f-cpf').fill(''); await page.locator('#f-cpf').pressSequentially(cpf); await page.locator('#f-nasc').fill(''); await page.locator('#f-nasc').pressSequentially(nasc); await page.getByRole('button', { name: 'Continuar' }).click(); };
+  await page.goto(inicio);
+  // quem já é paciente: vai sozinho para o fluxo de paciente
+  await entrar('52998224725', '10031985');
+  await page.getByText('Não achamos marcação para hoje').waitFor();
+  await page.goto(inicio);
+  // quem já enviou: vai sozinho para "já recebemos"
+  await entrar('39053344705', '01011970');
   await page.getByRole('heading', { name: 'Já recebemos seus dados' }).waitFor();
   await page.getByText('Sua senha de hoje é 7').waitFor();
   await page.getByRole('button', { name: 'Enviar atualização' }).click();
@@ -55,10 +51,9 @@ try {
   await page.getByText('Atualização enviada').waitFor();
   assert.equal(completou.fotos.documento.length, 1); assert.equal(completou.nascimento, '1970-01-01'); assert.equal(completou.email, 'novo@exemplo.com');
   await page.getByRole('button', { name: 'Concluir' }).click();
-  // primeira vez
-  await page.getByRole('button', { name: /Não sou paciente/ }).click();
-  await page.locator('#f-cpf').pressSequentially('52998224725'); await page.locator('#f-nascimento').pressSequentially('20051990');
-  await page.getByRole('button', { name: 'Continuar' }).click();
+  // primeira vez: não achado, cai sozinho no cadastro com CPF e nascimento preenchidos
+  await entrar('52998224725', '20051990');
+  await page.getByText('Não achamos cadastro com esse CPF').waitFor();
   assert.equal(await page.inputValue('#f-cpf'), '529.982.247-25'); assert.equal(await page.inputValue('#f-nascimento'), '20/05/1990');
   await page.fill('#f-cpf', ''); await page.fill('#f-nascimento', '');
   // cadastro que já existe no Klingo: CPF + nascimento + celular preenchem só o que está vazio

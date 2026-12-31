@@ -16,7 +16,7 @@ page.on('console', (m) => { if (m.type() === 'error') erros.push(m.text()); });
 const CAD = { pessoais: { nome: 'PACIENTE DE TESTE', cpf: '52998224725', nascimento: '1990-05-20', sexo: 'F', mae: '', rg: '' }, contato: { celular: '71900000000', telefone: '', email: '' },
   endereco: { cep: '40000000', endereco: 'Rua T', numero: '', complemento: '', bairro: '', cidade: 'Salvador', uf: 'BA' }, convenio: { operadora: 'OP T', plano: '', matricula: '', validade: '' } };
 const FILHOS = [{ id: '00000000-0000-0000-0000-0000000000f1', nome: 'FILHA', nascimento: '2018-03-10' }];
-let ambiente = { modo: 'teste', grava: 'nao', faz_checkin: 'nao' }, desligado = false, comFilhos = true, respostaConfirmar = null, ultimoConfirmar = null, respostaFila = null, ultimoFila = null;
+let ambiente = { modo: 'teste', grava: 'nao', faz_checkin: 'nao' }, desligado = false, comFilhos = true, respostaConfirmar = null, ultimoConfirmar = null;
 await page.route('**/functions/v1/checkin-klingo', async (route) => {
   const c = JSON.parse(route.request().postData());
   pedidos.push(c.acao);
@@ -28,7 +28,6 @@ await page.route('**/functions/v1/checkin-klingo', async (route) => {
   if (c.acao === 'marcacoes') return r({ ok: true, marcacoes: [{ id: '7', hora: '08:20', procedimento: 'ULTRASSOM DE TESTE', unidade: 'U', profissional: 'DR T', status: 'agendado' }] });
   if (c.acao === 'cadastro') return r({ ok: true, cadastro: CAD });
   if (c.acao === 'confirmar') { ultimoConfirmar = c; return r({ ok: true, ...respostaConfirmar }); }
-  if (c.acao === 'fila_entrar') { ultimoFila = c; return r(respostaFila); }
   return r({ ok: false });
 });
 const url = pathToFileURL(path.join(raiz, 'index.html')).href;   // sem parâmetro: a integração real é o padrão
@@ -62,7 +61,8 @@ async function ateConfirmar(celular) {
 try {
   await page.goto(url);
   assert.equal(await page.locator('#faixaTeste').count(), 0, 'não há faixa de teste: só produção');
-  await page.getByRole('button', { name: 'Começar' }).click();
+  await page.locator('#f-cpf').waitFor();
+  assert.equal(await page.getByRole('button', { name: /Não sou paciente|Vim sem marcação|Começar/ }).count(), 0, 'a primeira tela não pede decisão');
   desligado = true; await ident('52998224725', '20051990');
   await page.getByText('ainda não está disponível').waitFor();
   desligado = false; await ident('52998224725', '01011991');
@@ -110,7 +110,6 @@ try {
   // ---- sem filhos: a etapa não aparece; o Klingo não confirmou a chegada: nunca "registrada"
   await page.getByRole('button', { name: 'Concluir' }).click();
   comFilhos = false; respostaConfirmar = { gravados: [], pendentes: [], checkin: [{ id: '7', ok: false }], checkin_desligado: false };
-  await page.getByRole('button', { name: 'Começar' }).click();
   await ident('52998224725', '20051990');
   await page.getByText('Marcação nº').waitFor();
   await ateConfirmar(null);
@@ -123,70 +122,19 @@ try {
   // ---- recarregar: continua sem faixa de teste
   await page.getByRole('button', { name: 'Concluir' }).click();
   await page.reload();
-  await page.getByRole('button', { name: 'Começar' }).waitFor();
+  await page.locator('#f-cpf').waitFor();
   assert.equal(await page.locator('#faixaTeste').count(), 0);
   assert.ok(pedidos.includes('filhos') && pedidos.includes('escolher') && pedidos.includes('estado'));
 
-  // ================= FILA LIGADA (checkin_fila = sim): duas portas, contato com WhatsApp e senha =================
+  // ================= FILA LIGADA (checkin_fila = sim): contato com WhatsApp e senha =================
   ambiente = { modo: 'sim', grava: 'direto', faz_checkin: 'sim', fila: 'sim' };
   await page.reload();
-  await page.getByRole('button', { name: /Tenho marcação para hoje/ }).waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Começar' }).count(), 0, 'com a fila ligada a tela inicial tem as duas portas');
+  await page.locator('#f-cpf').waitFor();
   const lerTexto = () => page.locator('main').innerText();
   const heading = (nome) => page.getByRole('heading', { name: nome }).waitFor();
 
-  // ---- porta 2: vim sem marcação
-  await page.getByRole('button', { name: /Vim sem marcação/ }).click();
-  await heading('Vim sem marcação');
-  await page.getByRole('button', { name: 'Continuar' }).click();                       // tudo vazio
-  assert.match(await page.locator('#c-nome .msg').innerText(), /nome e sobrenome/i);
-  assert.ok(await page.locator('#c-motivo .msg').isVisible());
-  await page.fill('#f-nome', 'Maria de Teste'); await page.selectOption('#f-motivo', 'exame');
-  assert.equal(await page.locator('#c-nome .msg').count(), 0, 'erro some ao digitar');
-  await page.getByRole('button', { name: 'Continuar' }).click();
-  await heading('Como podemos falar com você?');
-  assert.equal(await page.inputValue('#f-celular'), '', 'sem cadastro: nada vem preenchido');
-  assert.ok(await page.locator('#c-outroZap').isHidden(), 'campo do outro WhatsApp escondido');
-  await page.getByRole('button', { name: 'Continuar' }).click();
-  assert.match(await page.locator('#c-celular .msg').innerText(), /obrigat/i);
-  assert.match(await page.locator('#c-zap .msg').innerText(), /Escolha/);
-  await page.type('#f-celular', '7133334444');                                         // fixo no lugar do celular
-  await page.selectOption('#f-zap', 'outro');
-  assert.ok(await page.locator('#c-outroZap').isVisible(), 'campo do outro WhatsApp aparece');
-  await page.getByRole('button', { name: 'Continuar' }).click();
-  assert.match(await page.locator('#c-celular .msg').innerText(), /Celular/);
-  await page.fill('#f-celular', ''); await page.type('#f-celular', '71955554444');
-  assert.equal(await page.inputValue('#f-celular'), '(71) 95555-4444');
-  await page.selectOption('#f-zap', 'sim');
-  await page.getByRole('button', { name: 'Continuar' }).click();
-  assert.match(await page.locator('#c-email .msg').innerText(), /obrigat/i, 'e-mail é obrigatório também sem marcação');
-  await page.fill('#f-email', 'maria@exemplo.com');
-  await page.getByRole('button', { name: 'Continuar' }).click();
-  await heading('Confirmar');
-  const conf = await lerTexto();
-  assert.match(conf, /MARIA DE TESTE/); assert.match(conf, /WhatsApp\s*\(71\) 95555-4444/); assert.match(conf, /fila de quem não tem marcação/);
-  assert.doesNotMatch(conf, /CPF|nascimento/i, 'sem marcação não pede nem mostra CPF e nascimento');
-  const entrar = page.getByRole('button', { name: 'Entrar na fila' });
-  assert.ok(await entrar.isDisabled(), 'sem aceite não entra');
-  await page.getByRole('checkbox').check();
-  respostaFila = { ok: false, motivo: 'bloqueado' };                                   // o servidor recusa: a tela não diz "pronto"
-  await entrar.click();
-  await page.getByText('Muitos check-ins agora').waitFor();
-  assert.match(await page.locator('h1').first().innerText(), /Confirmar/);
-  respostaFila = { ok: true, fila: { tipo: 'sem_marcacao', senha: 7, posicao: 2, a_frente: 1 } };
-  await entrar.click();
-  await heading('Você está na fila');
-  const p2 = await lerTexto();
-  assert.match(p2, /Sua senha\s*7/); assert.match(p2, /Fila de quem não tem marcação/); assert.match(p2, /1 pessoa na sua frente/); assert.match(p2, /chamado pelo nome ou pela senha/);
-  assert.deepEqual(ultimoFila.contato, { celular: '71955554444', telefone: '', email: 'maria@exemplo.com', whatsapp: '71955554444' });
-  assert.equal(ultimoFila.nome, 'MARIA DE TESTE'); assert.equal(ultimoFila.motivo, 'exame');
-  assert.ok(!('cpf' in ultimoFila) && !('nascimento' in ultimoFila), 'nada de CPF e nascimento na fila sem marcação');
-  await page.getByRole('button', { name: 'Concluir' }).click();
-  await page.getByRole('button', { name: /Vim sem marcação/ }).waitFor();
-
-  // ---- porta 1: tenho marcação (celular, WhatsApp, telefone e e-mail num passo só; o Klingo recebe o que mudou)
+  // ---- com marcação (celular, WhatsApp, telefone e e-mail num passo só; o Klingo recebe o que mudou)
   comFilhos = false;
-  await page.getByRole('button', { name: /Tenho marcação para hoje/ }).click();
   await ident('52998224725', '20051990');
   await page.getByText('Marcação nº').waitFor();
   await page.getByRole('button', { name: 'Continuar' }).click();
@@ -221,7 +169,6 @@ try {
   await page.getByRole('button', { name: 'Concluir' }).click();
 
   // ---- fila ligada mas o servidor não colocou na fila: nunca "pronto"
-  await page.getByRole('button', { name: /Tenho marcação para hoje/ }).click();
   await ident('52998224725', '20051990');
   await page.getByText('Marcação nº').waitFor();
   await page.getByRole('button', { name: 'Continuar' }).click();
@@ -245,9 +192,7 @@ try {
   // ---- fila desligada de novo: a tela volta a ser a de sempre
   ambiente = { modo: 'sim', grava: 'direto', faz_checkin: 'sim', fila: 'nao' };
   await page.reload();
-  await page.getByRole('button', { name: 'Começar' }).waitFor();
-  assert.equal(await page.getByRole('button', { name: /Vim sem marcação/ }).count(), 0);
-  assert.ok(pedidos.includes('fila_entrar'));
+  await page.locator('#f-cpf').waitFor();
   assert.deepEqual(erros, [], 'erros no console: ' + erros.join(' | '));
-  console.log('PASS integração real: filhos, avisos honestos, chegada só quando confirmada, sem faixa de teste; duas portas e duas filas (com a chave ligada) e tela de sempre (desligada)');
+  console.log('PASS integração real: filhos, avisos honestos, chegada só quando confirmada, sem faixa de teste; uma tela inicial só, contato e senha com a fila ligada');
 } finally { await browser.close(); }

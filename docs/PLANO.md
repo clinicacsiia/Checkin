@@ -1,5 +1,6 @@
 # Plano do Checkin CSI
 
+Versão 1.3 — 31/12/2026 / Mudança: a tela inicial pede só CPF e nascimento e o sistema escolhe o caminho (§2.0). Saíram as portas e o "vim sem marcação"; o que §2.1 e §2.2 dizem sobre portas vale só como histórico.
 Versão 1.2 — 28/12/2026 / Mudança: "Não sou paciente", fotos do pedido e da carteirinha e painel da recepção em `/painel` (§2.2; no ar em 28/12/2026). Relatório #15662 conferido: colunas nome, CPF e nascimento, 148 linhas, sem coluna de ativo/inativo. Desde a `checkin-painel` v2 **só entra quem tem o módulo "Recepção"** (coluna "Usuário - Módulos"; 44 linhas em 28/12/2026).
 Versão 1.1 — 21/12/2026 / Mudança: duas filas (com marcação e sem marcação), senha, contato com WhatsApp (§2.1; código pronto, banco NÃO aplicado).
 Versão 1.0 — 03/12/2026 / Mudança: primeira versão (planejamento e protótipo visual).
@@ -20,6 +21,16 @@ O paciente chega à clínica, lê o QR code da recepção (ou usa o tablet da re
 | 7. Pronto | "Chegada registrada" + número de cada marcação + "aguarde ser chamado" | `PUT /paciente`, leitura de volta, `POST /checkin` |
 
 Se algo falhar (Klingo fora do ar, campo não gravado, pré-cadastro sem CPF no Klingo), a tela **nunca** diz "pronto": mostra "Procure a recepção" com o número da marcação, e a recepção vê a pendência.
+
+### 2.0 Uma tela só: CPF + nascimento (v1.3)
+| O Klingo / o banco diz | O paciente vai para |
+|---|---|
+| É paciente (com filhos) | "Quem vai ser atendido?" |
+| É paciente | marcações de hoje; sem marcação, entra na fila sem marcação ao confirmar |
+| Não achou, mas já enviou a ficha | "Já recebemos seus dados" |
+| Não achou | cadastro de primeira vez, com aviso para conferir a data se já veio antes (só com `checkin_ficha = sim`) |
+
+Paciente sem CPF: fala com a recepção.
 
 ### 2.1 Duas portas e duas filas (v1.1: código pronto e testado; banco parte 3 NÃO aplicada; chave `checkin_fila = nao`)
 Com `checkin_fila = sim` a tela inicial passa a ter duas portas. Com `nao` (padrão) tudo continua como na §2.
