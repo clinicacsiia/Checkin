@@ -1,6 +1,6 @@
 -- Checkin CSI — parte 6: o bucket privado checkin-docs passa a aceitar PDF (pedido médico digital assinado).
 -- Projeto Supabase: nrvuynjwcgwpjdptkiay. Pré-requisito: parte 4.
--- NÃO APLICADA NA PRODUÇÃO. Só o dono manda aplicar, ANTES de publicar a checkin-klingo e a tela que enviam PDF.
+-- APLICADA NA PRODUÇÃO em 31/12/2026 (migração checkin_parte6_pdf, com OK do dono).
 --
 -- FLUXOGRAMA: tela (PDF sem alteração) -> Edge Function checkin-klingo (confere %PDF e tamanho) -> bucket checkin-docs/<id>/pedido-N.pdf -> painel (link de 5 min)
 --
