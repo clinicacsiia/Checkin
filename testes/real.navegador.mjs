@@ -162,6 +162,7 @@ try {
   // agora completo: só o resumo
   await heading('Está tudo certo?');
   assert.match(await lerTexto(), /Mora em\s*CENTRO, Salvador/);
+  assert.match(await lerTexto(), /E-mail\s*novo@exemplo\.com/);
   await page.getByRole('button', { name: 'Ver ou corrigir meus dados' }).click();
   await heading('Confira seus dados');
   assert.equal(await page.getByRole('button', { name: 'Corrigir Contato' }).count(), 0);
