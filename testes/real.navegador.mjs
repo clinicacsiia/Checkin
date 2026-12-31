@@ -140,11 +140,14 @@ try {
   await page.getByRole('button', { name: 'Continuar' }).click();
   await heading('Como podemos falar com você?');
   assert.equal(await page.inputValue('#f-celular'), '(71) 90000-0000', 'o celular vem do Klingo');
+  assert.ok(!(await page.locator('#f-zap-outro').isChecked()) && !(await page.locator('#f-zap-nao').isChecked()), 'o normal é o celular ser o WhatsApp');
+  assert.ok(await page.locator('#c-outroZap').isHidden() && await page.locator('#c-telefone').isHidden(), 'campos extras escondidos');
   await page.getByRole('button', { name: 'Continuar' }).click();
-  assert.match(await page.locator('#c-zap .msg').innerText(), /Escolha/);
   assert.match(await page.locator('#c-email .msg').innerText(), /obrigat/i, 'quem tem cadastro segue a regra do e-mail');
   await page.fill('#f-celular', ''); await page.type('#f-celular', '71988887777');
-  await page.selectOption('#f-zap', 'outro'); await page.type('#f-outroZap', '71977776666');
+  await page.check('#f-zap-nao'); await page.check('#f-zap-outro');
+  assert.ok(!(await page.locator('#f-zap-nao').isChecked()), 'uma marca desfaz a outra'); await page.type('#f-outroZap', '71977776666');
+  await page.getByRole('button', { name: 'Adicionar outro telefone' }).click();
   await page.type('#f-telefone', '7133334444'); await page.fill('#f-email', 'Novo@Exemplo.com');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await heading('Confira seus dados');
@@ -172,7 +175,7 @@ try {
   await ident('52998224725', '20051990');
   await page.getByText('Marcação nº').waitFor();
   await page.getByRole('button', { name: 'Continuar' }).click();
-  await page.selectOption('#f-zap', 'sim'); await page.fill('#f-email', 'novo@exemplo.com');
+  await page.fill('#f-email', 'novo@exemplo.com');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await heading('Confira seus dados');
   for (const [grupo, campos] of [['Dados pessoais', { rg: '1234567', mae: 'mãe de teste' }], ['Endereço', { numero: '10', complemento: 'casa', bairro: 'Centro' }]]) {

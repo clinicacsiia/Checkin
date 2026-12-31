@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 6.1 — 31/12/2026 / Mudança: contato mais simples: o celular é o WhatsApp (só marca se for outro número ou se não usa) e o telefone fixo fica atrás de um link.
  * Versão 6.0 — 31/12/2026 / Mudança: a primeira tela pede só CPF e nascimento e o sistema escolhe o caminho sozinho (paciente, ficha já enviada ou primeira vez). Saíram as portas e o "vim sem marcação".
  * Versão 5.0 — 28/12/2026 / Mudança: "não sou paciente" pede CPF + nascimento antes; quem já é paciente vai para o fluxo de paciente; quem já enviou só manda foto nova ou corrige celular e e-mail.
  * Versão 4.5 — 28/12/2026 / Mudança: leitura de foto mais tolerante; o erro diz formato e tamanho.
@@ -19,7 +20,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231a';
+  const VERSAO = '20261231b';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -371,7 +372,7 @@
   function iniciarContato() {
     if (E.contato) return;
     const c = (E.atual && E.atual.contato) || {};
-    E.contato = { celular: c.celular || '', telefone: c.telefone || '', email: c.email || '', zap: '', outroZap: '' };
+    E.contato = { celular: c.celular || '', telefone: c.telefone || '', email: c.email || '', zap: 'sim', outroZap: '' };
   }
   // Número do WhatsApp que vai ao servidor ('' = não usa WhatsApp).
   const whatsappFinal = () => (E.contato.zap === 'sim' ? E.contato.celular : E.contato.zap === 'outro' ? E.contato.outroZap : '');
@@ -380,15 +381,24 @@
   function telaContato() {
     iniciarContato();
     const c = E.contato, er = E.errosForm || {};
+    const zap = valorForm('zap', c.zap);
+    // O normal é o celular ser o WhatsApp: a pessoa só marca quando não for.
+    const marca = (valor, texto) => h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', id: 'f-zap-' + valor, name: 'zap-' + valor, checked: zap === valor,
+      onchange: (ev) => {
+        if (ev.target.checked) { const par = raiz.querySelector('#f-zap-' + (valor === 'outro' ? 'nao' : 'outro')); if (par) par.checked = false; }
+        const o = raiz.querySelector('#c-outroZap'); if (o) o.hidden = !raiz.querySelector('#f-zap-outro').checked;
+      } }), h('span', {}, texto));
+    // Telefone fixo quase ninguém usa: só aparece se o cadastro já tiver um ou se a pessoa pedir.
+    const fixo = valorForm('telefone', mostrar.fone(c.telefone));
+    const campoFixo = campoTexto({ id: 'telefone', rotulo: 'Outro telefone', largo: true, oculto: !fixo && !er.telefone, inputmode: 'tel', mascara: 'fone', valor: fixo, erro: er.telefone });
+    const addFixo = fixo || er.telefone ? null : h('button', { class: 'ck-link', type: 'button', onclick: (ev) => { campoFixo.hidden = false; ev.target.hidden = true; campoFixo.querySelector('input').focus(); } }, 'Adicionar outro telefone');
     const form = h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); salvarContato(form); } },
       h('div', { class: 'ck-grade' },
-        campoTexto({ id: 'celular', rotulo: 'Celular', largo: true, inputmode: 'tel', mascara: 'fone', autocomplete: 'tel', placeholder: '(71) 99999-9999', valor: valorForm('celular', mostrar.fone(c.celular)), erro: er.celular }),
-        campoSelect({ id: 'zap', rotulo: 'Esse celular tem WhatsApp?', largo: true, valor: valorForm('zap', c.zap), erro: er.zap,
-          opcoes: [['sim', 'Sim, é WhatsApp'], ['outro', 'Tenho WhatsApp em outro número'], ['nao', 'Não uso WhatsApp']],
-          aoMudar: (v) => { const o = raiz.querySelector('#c-outroZap'); if (o) o.hidden = v !== 'outro'; } }),
-        campoTexto({ id: 'outroZap', rotulo: 'Número do WhatsApp', largo: true, oculto: valorForm('zap', c.zap) !== 'outro', inputmode: 'tel', mascara: 'fone', placeholder: '(71) 99999-9999', valor: valorForm('outroZap', mostrar.fone(c.outroZap)), erro: er.outroZap }),
-        campoTexto({ id: 'telefone', rotulo: 'Telefone fixo (se tiver)', largo: true, inputmode: 'tel', mascara: 'fone', valor: valorForm('telefone', mostrar.fone(c.telefone)), erro: er.telefone }),
-        campoTexto({ id: 'email', rotulo: 'E-mail', largo: true, type: 'email', inputmode: 'email', autocomplete: 'email', placeholder: 'nome@exemplo.com', valor: valorForm('email', c.email), erro: er.email })));
+        campoTexto({ id: 'celular', rotulo: 'Celular (WhatsApp)', largo: true, inputmode: 'tel', mascara: 'fone', autocomplete: 'tel', placeholder: '(71) 99999-9999', valor: valorForm('celular', mostrar.fone(c.celular)), erro: er.celular }),
+        h('div', { class: 'ck-marcas' }, marca('outro', 'Meu WhatsApp é outro número'), marca('nao', 'Não uso WhatsApp')),
+        campoTexto({ id: 'outroZap', rotulo: 'Número do WhatsApp', largo: true, oculto: zap !== 'outro', inputmode: 'tel', mascara: 'fone', placeholder: '(71) 99999-9999', valor: valorForm('outroZap', mostrar.fone(c.outroZap)), erro: er.outroZap }),
+        campoTexto({ id: 'email', rotulo: 'E-mail', largo: true, type: 'email', inputmode: 'email', autocomplete: 'email', placeholder: 'nome@exemplo.com', valor: valorForm('email', c.email), erro: er.email }),
+        campoFixo, addFixo));
     return {
       conteudo: [h('h1', {}, 'Como podemos falar com você?'),
         h('p', { class: 'sub' }, 'Usamos só para avisar sobre o seu atendimento, resultados e remarcações.'), form],
@@ -399,11 +409,10 @@
 
   function salvarContato(form) {
     const v = (id) => String(form.elements[id]?.value || '').trim();
-    const lido = { celular: v('celular'), zap: v('zap'), outroZap: v('outroZap'), telefone: v('telefone'), email: v('email') };
+    const lido = { celular: v('celular'), zap: form.elements['zap-outro'].checked ? 'outro' : form.elements['zap-nao'].checked ? 'nao' : 'sim', outroZap: v('outroZap'), telefone: v('telefone'), email: v('email') };
     const erros = {};
     const cel = { id: 'celular', tipo: 'fone', obrigatorio: true };
     const e1 = validar(cel, lido.celular); if (e1) erros.celular = e1;
-    if (!lido.zap) erros.zap = 'Escolha uma opção.';
     if (lido.zap === 'outro') { const e = validar(cel, lido.outroZap); if (e) erros.outroZap = e; }
     const e3 = validar({ id: 'telefone', tipo: 'fone' }, lido.telefone); if (e3) erros.telefone = e3;
     const e4 = validar({ id: 'email', tipo: 'email', obrigatorio: true }, lido.email); if (e4) erros.email = e4;

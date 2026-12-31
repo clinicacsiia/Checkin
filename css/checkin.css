@@ -62,6 +62,8 @@
 .ck-erro { color: var(--erro); font-weight: 600; margin: 12px 0 0; min-height: 1.2em; }
 .ck-chk { display: flex; gap: 10px; align-items: flex-start; font-size: 16px; margin: 14px 0; line-height: 1.4; }
 .ck-chk input { width: 24px; height: 24px; flex: none; margin-top: 1px; }
+.ck-marcas { grid-column: 1 / -1; }
+.ck-marcas .ck-chk { min-height: 44px; margin: 0; align-items: center; }
 
 /* Avisos e situação */
 .ck-info { margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; color: var(--csi-text-secondary); }
