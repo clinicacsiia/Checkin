@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 7.6 — 31/12/2026 / Mudança: quem já enviou o cadastro vê só o aviso; campos e fotos ficam em "Faltou foto ou mudou o contato?".
  * Versão 7.5 — 31/12/2026 / Mudança: nenhum número para o paciente enquanto espera (sem senha e sem número de marcação); o chamado é pelo nome.
  * Versão 7.4 — 31/12/2026 / Mudança: quem está esperando lê que estamos acompanhando, vamos chamar o mais rápido possível e é para ficar atento.
  * Versão 7.3 — 31/12/2026 / Mudança: confirmação do cadastro novo curta, com "Ver todos os dados".
@@ -34,7 +35,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231p';
+  const VERSAO = '20261231q';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -503,7 +504,7 @@
     E.ocupado = false; E.tipo = 'novo'; E.aceite = false; E.form = null; E.errosForm = null; E.sessao = null; E.filhos = [];
     E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false; E.particularCadastro = false; E.cientePedido = false; E.verTudoNovo = false;
     E.novoPasso = 0; E.cepPostos = {};
-    if (r.achou) { E.ja = { cpf, nascimento: nasc, senha: r.senha, celular: '', email: '', enviado: false }; return ir('jaEnviada'); }
+    if (r.achou) { E.ja = { cpf, nascimento: nasc, senha: r.senha, celular: '', email: '', enviado: false, corrigir: false }; return ir('jaEnviada'); }
     E.novo = { ...(E.novo?.cpf === cpf ? E.novo : {}), cpf, nascimento: nasc };
     ir('novo');
   }
@@ -513,13 +514,18 @@
     celular.addEventListener('input', (ev) => { j.celular = ev.target.value; });
     const email = campoTexto({ id: 'email', rotulo: 'E-mail novo (só se mudou ou estava errado)', largo: true, type: 'email', inputmode: 'email', valor: j.email, erro: (E.errosForm || {}).email });
     email.addEventListener('input', (ev) => { j.email = ev.target.value; });
-    return {
-      conteudo: [h('h1', {}, 'Já recebemos seus dados'), h('p', { class: 'sub' }, j.senha ? 'Não precisa preencher de novo. ' + avisoEspera : 'Não precisa preencher de novo. Diga na recepção que você chegou.'),
-        j.enviado ? h('p', { class: 'ck-aviso', role: 'status' }, 'Atualização enviada.') : null,
-        h('p', { class: 'ck-info' }, 'Se faltou alguma foto, ou o celular ou o e-mail está errado, envie abaixo.'),
+    const aviso = j.senha ? avisoEspera : 'Diga na recepção que você chegou.';
+    // Quase ninguém precisa mexer em nada: campos e fotos só abrem a pedido.
+    const corrigir = !j.corrigir ? [h('button', { class: 'ck-link', type: 'button', onclick: () => { j.corrigir = true; j.enviado = false; desenhar(); } }, 'Faltou foto ou mudou o contato?')]
+      : [h('p', { class: 'ck-info' }, 'Envie só o que faltou ou mudou.'),
         h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); atualizarFicha(); } }, celular, email),
-        blocoFotos('documento'), blocoFotos('pedido'), E.fotos.pedido.length ? cienciaPedido() : null, blocoFotos('carteirinha'), erroEl()],
-      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Concluir'), h('button', { class: 'ck-bt', type: 'button', disabled: E.ocupado, onclick: atualizarFicha }, E.ocupado ? 'Enviando…' : 'Enviar atualização')),
+        blocoFotos('documento'), blocoFotos('pedido'), E.fotos.pedido.length ? cienciaPedido() : null, blocoFotos('carteirinha'), erroEl()];
+    return {
+      conteudo: [h('h1', {}, 'Já recebemos seus dados'), h('p', { class: 'sub' }, aviso),
+        j.enviado ? h('p', { class: 'ck-aviso', role: 'status' }, 'Atualização enviada.') : null,
+        ...corrigir],
+      botoes: rodape(h('button', { class: 'ck-bt' + (j.corrigir ? ' sec' : ''), type: 'button', onclick: recomecar }, 'Concluir'),
+        j.corrigir ? h('button', { class: 'ck-bt', type: 'button', disabled: E.ocupado, onclick: atualizarFicha }, E.ocupado ? 'Enviando…' : 'Enviar atualização') : null),
     };
   }
   async function atualizarFicha() {
@@ -534,7 +540,7 @@
     const fotos = Object.fromEntries(Object.entries(E.fotos).map(([k, l]) => [k, l.map((u) => u.split(',')[1])]));
     const r = await API.completarFicha({ cpf: j.cpf, nascimento: j.nascimento, celular: cel, email: mail, fotos });
     E.ocupado = false;
-    if (r.ok) { j.enviado = true; j.celular = ''; j.email = ''; E.fotos = { documento: [], pedido: [], carteirinha: [] }; }
+    if (r.ok) { j.enviado = true; j.corrigir = false; j.celular = ''; j.email = ''; E.fotos = { documento: [], pedido: [], carteirinha: [] }; }
     else E.erro = r.motivo === 'bloqueado' ? 'Muitos envios. Procure a recepção.' : 'Não conseguimos enviar. Tente de novo ou procure a recepção.';
     desenhar();
   }

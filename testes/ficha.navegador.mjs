@@ -44,6 +44,8 @@ try {
   await page.getByRole('heading', { name: 'Já recebemos seus dados' }).waitFor();
   await page.getByText('Fique atento ao seu nome').waitFor();
   assert.doesNotMatch(await page.locator('main').innerText(), /senha/i, 'sem número para quem espera');
+  assert.equal(await page.locator('#f-email, #f-celular').count(), 0, 'campos só a pedido');
+  await page.getByRole('button', { name: 'Faltou foto ou mudou o contato?' }).click();
   await page.getByRole('button', { name: 'Enviar atualização' }).click();
   await page.getByText('Anexe uma foto ou digite o celular ou e-mail novo').waitFor();
   await page.locator('#f-email').pressSequentially('novo@exemplo.com');
