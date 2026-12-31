@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 6.2 — 31/12/2026 / Mudança: e-mail conferido com mais rigor (formato e erros de digitação comuns, como gmail.con).
  * Versão 6.1 — 31/12/2026 / Mudança: contato mais simples: o celular é o WhatsApp (só marca se for outro número ou se não usa) e o telefone fixo fica atrás de um link.
  * Versão 6.0 — 31/12/2026 / Mudança: a primeira tela pede só CPF e nascimento e o sistema escolhe o caminho sozinho (paciente, ficha já enviada ou primeira vez). Saíram as portas e o "vim sem marcação".
  * Versão 5.0 — 28/12/2026 / Mudança: "não sou paciente" pede CPF + nascimento antes; quem já é paciente vai para o fluxo de paciente; quem já enviou só manda foto nova ou corrige celular e e-mail.
@@ -20,7 +21,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231b';
+  const VERSAO = '20261231c';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -644,12 +645,21 @@
   const cartaoFotos = () => { const a = E.semPedido || !pedePedido() ? 0 : E.fotos.pedido.length, b = semCarteirinha() ? 0 : E.fotos.carteirinha.length;
     return cartao('📷', 'Fotos', h('p', { class: 'ck-info' }, `Documento: ${E.fotos.documento.length} · Pedido médico: ${a || 'não enviado'} · Carteirinha: ${b || 'não enviada'}`)); };
 
+  // Só formato e erros de digitação conhecidos: se a caixa existe, só mandando uma mensagem para saber.
+  const DOMINIO_ERRADO = { 'gmial.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gmal.com': 'gmail.com', 'gmaill.com': 'gmail.com', 'gmail.co': 'gmail.com', 'gmail.com.br': 'gmail.com', 'hotmai.com': 'hotmail.com', 'hotmal.com': 'hotmail.com', 'hotmial.com': 'hotmail.com', 'outlok.com': 'outlook.com', 'yaho.com': 'yahoo.com' };
+  function erroEmail(v) {
+    const m = /^([a-z0-9_%+-]+(?:\.[a-z0-9_%+-]+)*)@((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})$/i.exec(v);
+    if (!m) return 'Confira o e-mail. Exemplo: nome@gmail.com';
+    const dom = m[2].toLowerCase(), certo = DOMINIO_ERRADO[dom] || (/\.(con|cmo|ocm)(\.br)?$/.test(dom) ? dom.replace(/\.(con|cmo|ocm)(?=(\.br)?$)/, '.com') : '');
+    return certo ? `Você quis dizer ${m[1].toLowerCase()}@${certo}?` : '';
+  }
+
   function validar(C, v) {
     if (C.so_leitura) return '';
     if (!v) return C.obrigatorio ? 'Campo obrigatório.' : '';
     if (C.tipo === 'fone') { const d = dig(v); return (C.id === 'celular' ? d.length === 11 && d[2] === '9' : d.length === 10 || d.length === 11) ? '' : (C.id === 'celular' ? 'Celular com DDD: (71) 99999-9999.' : 'Telefone com DDD.'); }
     if (C.tipo === 'cep') return dig(v).length === 8 ? '' : 'O CEP tem 8 números.';
-    if (C.tipo === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? '' : 'Confira o e-mail.';
+    if (C.tipo === 'email') return erroEmail(v);
     if (C.tipo === 'data') return dataIso(v) ? '' : 'Data assim: 31/12/2027.';
     return '';
   }

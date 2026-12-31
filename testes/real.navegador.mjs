@@ -144,6 +144,10 @@ try {
   assert.ok(await page.locator('#c-outroZap').isHidden() && await page.locator('#c-telefone').isHidden(), 'campos extras escondidos');
   await page.getByRole('button', { name: 'Continuar' }).click();
   assert.match(await page.locator('#c-email .msg').innerText(), /obrigat/i, 'quem tem cadastro segue a regra do e-mail');
+  for (const [ruim, aviso] of [['nome@gmail.con', /quis dizer nome@gmail\.com\?/], ['nome@gmial.com', /quis dizer nome@gmail\.com\?/], ['no..me@exemplo.com', /Confira o e-mail/], ['nome@exemplo', /Confira o e-mail/], ['nome,x@exemplo.com', /Confira o e-mail/]]) {
+    await page.fill('#f-email', ruim); await page.getByRole('button', { name: 'Continuar' }).click();
+    assert.match(await page.locator('#c-email .msg').innerText(), aviso, ruim);
+  }
   await page.fill('#f-celular', ''); await page.type('#f-celular', '71988887777');
   await page.check('#f-zap-nao'); await page.check('#f-zap-outro');
   assert.ok(!(await page.locator('#f-zap-nao').isChecked()), 'uma marca desfaz a outra'); await page.type('#f-outroZap', '71977776666');
