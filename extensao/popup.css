@@ -1,0 +1,16 @@
+/* Mesmas cores do design system CSI (css/csi.css). */
+body { width: 340px; margin: 0; padding: 12px; font: 15px/1.4 system-ui, sans-serif; color: #333333; background: #f8f9fa; }
+header { display: flex; align-items: center; justify-content: space-between; color: #1e3a5f; margin-bottom: 10px; }
+button { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 2px solid #006ba1; background: #006ba1; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+button.sec { background: #fff; color: #006ba1; }
+button[hidden] { display: none; }
+button:disabled { opacity: .55; }
+label { display: grid; gap: 4px; font-weight: 650; margin-bottom: 8px; }
+input { font: inherit; min-height: 44px; padding: 0 10px; border: 2px solid #cfd6df; border-radius: 10px; }
+form button { width: 100%; }
+.ficha { display: block; width: 100%; text-align: left; margin-bottom: 8px; padding: 8px 12px; background: #fff; color: #333333; border-color: #cfd6df; }
+.ficha small { display: block; color: #5a6878; font-weight: 400; }
+.ficha.feito { border-color: #1f7a3d; background: #1f7a3d; color: #fff; }
+.ficha.feito small { color: #fff; }
+#aviso { margin: 8px 0 0; font-weight: 650; white-space: pre-line; }
+#aviso:empty { display: none; }

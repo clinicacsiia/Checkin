@@ -1,6 +1,7 @@
 /*
  * FLUXOGRAMA: entrada (CPF + nascimento do funcionário; toques no painel) -> validação (a Edge Function confere no relatório #15662 do Klingo e a sessão em cada ação)
  *   -> lógica (lista as fichas a cada 20 s; pegar -> completar -> salvar -> concluir) -> saída (Edge Function checkin-painel).
+ * Versão 1.3 — 31/12/2026 / Mudança: botão para baixar a extensão que preenche o Klingo (só depois de entrar).
  * Versão 1.2 — 31/12/2026 / Mudança: data e hora na ficha, fotos maiores com botão Baixar e Copiar fica verde depois de usado.
  * Versão 1.0 — 28/12/2026 / Mudança: primeira versão.
  *
@@ -71,7 +72,8 @@
   // ---------- painel ----------
   async function iniciar() {
     sair.hidden = false;
-    app.replaceChildren(h('h1', {}, 'Fichas'), h('div', { class: 'pn-grade' }, h('div', { class: 'pn-lista', id: 'lista' }), h('div', { id: 'detalhe' })));
+    app.replaceChildren(h('div', { class: 'pn-cabeca' }, h('h1', {}, 'Fichas'), h('a', { class: 'pn-bt sec', href: 'extensao-csi.zip', download: 'extensao-csi.zip' }, '⬇ Baixar extensão do Klingo')),
+      h('details', { class: 'pn-ajuda' }, h('summary', {}, 'Como instalar a extensão'), h('ol', {}, ['Descompacte o arquivo numa pasta que não vá ser apagada.', 'No Chrome, abra chrome://extensions', 'Ligue o "Modo do desenvolvedor".', 'Clique em "Carregar sem compactação" e escolha a pasta.'].map((t) => h('li', {}, t)))), h('div', { class: 'pn-grade' }, h('div', { class: 'pn-lista', id: 'lista' }), h('div', { id: 'detalhe' })));
     E.desenhada = '';
     await atualizar();
     clearInterval(E.timer); E.timer = setInterval(atualizar, 20000);

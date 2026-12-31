@@ -1,12 +1,13 @@
 // FLUXOGRAMA: entrada (POST JSON da página /painel; ou POST com x-sync-key para conferir a ESTRUTURA do relatório) -> validação (origem; corpo até 8 KB; sessão no banco)
 //   -> lógica (painel.ts) -> saída (JSON; nada de dado de paciente ou de funcionário em log).
+// Versão 1.1 — 31/12/2026 / Mudança: aceita também a extensão "Preencher Klingo" (pasta extensao/). Rollback: publicar a versão anterior.
 // Versão 1.0 — 28/12/2026 / Mudança: primeira versão.
 // Publicar com verify_jwt=false (quem protege é o token de sessão do painel). Secret: KLINGO_APP_TOKEN. Banco: parte 4.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { colunas, modulosDe, type Relatorio, tratar } from "./painel.ts";
 
 const RELATORIO = "https://api-externa.klingo.app/api/info/relatorio?id=15662";
-const ORIGENS = ["https://clinicacsiia.github.io", "http://localhost:8000", "http://localhost:8080", "http://127.0.0.1:8000", "http://127.0.0.1:8080"];
+const ORIGENS = ["https://clinicacsiia.github.io", "chrome-extension://imhlfdjkpfcpdcijlabaomknfifbhmok", "http://localhost:8000", "http://localhost:8080", "http://127.0.0.1:8000", "http://127.0.0.1:8080"];
 const cors = (o: string | null): Record<string, string> => ({
   ...(o && ORIGENS.includes(o) ? { "Access-Control-Allow-Origin": o, Vary: "Origin" } : {}),
   "Access-Control-Allow-Headers": "content-type, apikey, authorization, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Cache-Control": "no-store",

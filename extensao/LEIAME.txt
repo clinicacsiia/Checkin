@@ -1,0 +1,13 @@
+CSI - Preencher Klingo
+
+INSTALAR (uma vez em cada computador)
+1. Descompacte este arquivo numa pasta que não vá ser apagada.
+2. No Chrome, abra chrome://extensions
+3. Ligue "Modo do desenvolvedor" (canto de cima, à direita).
+4. Clique em "Carregar sem compactação" e escolha a pasta.
+5. No ícone de quebra-cabeça, fixe "CSI - Preencher Klingo".
+
+USAR
+1. Abra o cadastro do paciente no Klingo e libere os campos para editar.
+2. Clique no ícone da extensão, entre com seu CPF e data de nascimento.
+3. Toque na ficha. Confira os campos e salve no Klingo (a extensão não salva sozinha).

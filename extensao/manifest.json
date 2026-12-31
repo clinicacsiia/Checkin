@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "CSI · Preencher Klingo",
+  "version": "1.0",
+  "description": "Preenche o cadastro do Klingo com a ficha enviada no check-in. Não salva nada sozinha.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0IP2n98RSjheJDRVipl+Vj/IM8uk/aF0es+IuJQoiXzRNio8y4G9/BtEKnAbvmBUGZIC2xoLkMMe2IXix83IR3KU9uv79LS31+/IvFxLP/RAL40cOW9a30nuCCqmRt0G78i1YQ3BxUW/fmmFZl3Su1aGT6lnPbxgi713JEOLh3EmcBphLsKuyu2TIld8jLlgE+/fFKyKE/b0gUxZq9E8HTdjh5LZEkw1YgCAKD0na66RU1Og1DmiB7JNZQCkOeOYAGrpgZD1rzmet11fwnRdOUhlXK8d9tN9QQvjfZMg3W1eO0BIOk4+Z7Zm48FlRMxSmqzMtQRdW2n8ig6kqWRUowIDAQAB",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Preencher Klingo"
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://nrvuynjwcgwpjdptkiay.supabase.co/*"
+  ]
+}
