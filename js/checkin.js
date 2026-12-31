@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 6.6 — 31/12/2026 / Mudança: fotos uma de cada vez; quem é particular no cadastro não vê o passo da carteirinha.
  * Versão 6.5 — 31/12/2026 / Mudança: no resumo, o celular no lugar de onde mora.
  * Versão 6.4 — 31/12/2026 / Mudança: o e-mail aparece no resumo dos dados.
  * Versão 6.3 — 31/12/2026 / Mudança: "Seus dados" mostra só um resumo; se faltar algo, só os campos vazios. A lista completa fica atrás de "Ver ou corrigir meus dados".
@@ -24,7 +25,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231f';
+  const VERSAO = '20261231g';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -126,7 +127,7 @@
     return base;
   };
   const antesDeConfirmar = () => (pedeFotos() ? 'fotos' : E.tipo === 'novo' ? 'novo' : 'conferir');
-  const seguirParaConfirmar = () => ir(pedeFotos() ? 'fotos' : 'confirmar');
+  const seguirParaConfirmar = () => { E.fotoPasso = 0; ir(pedeFotos() ? 'fotos' : 'confirmar'); };
   const NOMES = { antes: 'Identificação', jaEnviada: 'Já recebemos', novo: 'Seu cadastro', fotos: 'Fotos', identificacao: 'Identificação', quem: 'Quem vai ser atendido', marcacoes: 'Marcações de hoje', contato: 'Contato', conferir: 'Seus dados', corrigir: 'Seus dados', confirmar: 'Confirmar', pronto: 'Pronto' };
   const ASSUNTOS = [['exame', 'Fazer um exame ou consulta (sem marcação)'], ['marcar', 'Marcar um exame ou consulta'], ['resultado', 'Buscar resultado ou laudo'], ['outro', 'Outro assunto']];
   const assuntoTxt = (cod) => (ASSUNTOS.find((a) => a[0] === cod) || [0, ''])[1];
@@ -292,7 +293,7 @@
     E.marcacoes = marc.filter((m) => m.status === 'agendado');
     E.escolhidas = new Set(E.marcacoes.map((m) => m.id));
     E.original = cad; E.atual = JSON.parse(JSON.stringify(cad)); E.aceite = false; E.verTudo = false; E.form = null; E.errosForm = null;
-    E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false; E.fotosEnviadas = false; E.fotosFalharam = false;   // fotos são de UMA pessoa
+    E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particularCadastro = /particular/i.test(cad.convenio?.operadora || ''); E.particular = E.particularCadastro; E.fotosEnviadas = false; E.fotosFalharam = false;   // fotos são de UMA pessoa
     E.ocupado = false;
     ir('marcacoes');
   }
@@ -485,7 +486,7 @@
   async function seguirNovo(cpf, nasc) {
     const r = await API.acharFicha({ cpf, nascimento: nasc });
     E.ocupado = false; E.tipo = 'novo'; E.aceite = false; E.form = null; E.errosForm = null; E.sessao = null; E.filhos = [];
-    E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false;
+    E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false; E.particularCadastro = false;
     E.busca = { chave: cpf + nasc, postos: {}, achou: false };   // não repete a mesma consulta no formulário
     if (r.achou) { E.ja = { cpf, nascimento: nasc, senha: r.senha, celular: '', email: '', enviado: false }; return ir('jaEnviada'); }
     E.novo = { ...(E.novo?.cpf === cpf ? E.novo : {}), cpf, nascimento: nasc };
@@ -685,17 +686,24 @@
         h('button', { class: 'ck-link', type: 'button', 'aria-label': `Tirar ${F.titulo}, foto ${i + 1}`, onclick: () => { lista.splice(i, 1); desenhar(); } }, 'Tirar')))) : null,
       lista.length < F.max ? h('div', { class: 'ck-anexos' }, entrada('f-cam-' + tipo, { capture: 'environment' }, lista.length ? '📷 Tirar outra foto' : '📷 Tirar foto'), entrada('f-foto-' + tipo, { multiple: true }, '🖼️ Escolher da galeria')) : null);
   }
+  // Um documento por vez: a pessoa vê uma tarefa só em cada passo.
   function telaFotos() {
     const marcar = (chave, texto) => h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', id: 'f-' + chave, checked: E[chave], onchange: (ev) => { E[chave] = ev.target.checked; desenhar(); } }), h('span', {}, texto));
-    const okDoc = E.fotos.documento.length > 0, okPedido = !pedePedido() || E.semPedido || E.fotos.pedido.length > 0, okCart = semCarteirinha() || E.fotos.carteirinha.length > 0;
-    const voltar = E.tipo === 'novo' ? 'novo' : 'conferir';
+    const temCarteirinha = E.tipo === 'novo' ? !semCarteirinha() : !E.particularCadastro;
+    const passos = ['documento', pedePedido() ? 'pedido' : null, temCarteirinha ? 'carteirinha' : null].filter(Boolean);
+    const i = Math.min(E.fotoPasso || 0, passos.length - 1), tipo = passos[i];
+    const titulo = { documento: 'Foto do seu documento', pedido: 'Foto do pedido médico', carteirinha: 'Foto da carteirinha' }[tipo];
+    const dispensado = (tipo === 'pedido' && E.semPedido) || (tipo === 'carteirinha' && semCarteirinha());
+    const ir2 = (n) => { E.fotoPasso = n; E.erro = ''; desenhar(); };
+    const anterior = E.tipo === 'novo' ? 'novo' : 'conferir';
     return {
-      conteudo: [h('h1', {}, 'Fotos dos documentos'), h('p', { class: 'sub' }, 'Fotografe o papel inteiro, com boa luz, para a recepção conseguir ler.'),
-        blocoFotos('documento'), !pedePedido() || E.semPedido ? null : blocoFotos('pedido'), pedePedido() ? marcar('semPedido', 'Não tenho pedido médico') : null,
-        semCarteirinha() ? null : blocoFotos('carteirinha'), E.tipo === 'novo' ? null : marcar('particular', 'É particular (sem carteirinha)'),
+      conteudo: [h('h1', {}, titulo), h('p', { class: 'sub' }, (passos.length > 1 ? `${i + 1} de ${passos.length}. ` : '') + 'Fotografe o papel inteiro, com boa luz.'),
+        dispensado ? null : blocoFotos(tipo),
+        tipo === 'pedido' ? marcar('semPedido', 'Não tenho pedido médico') : null,
+        tipo === 'carteirinha' && E.tipo !== 'novo' ? marcar('particular', 'É particular (sem carteirinha)') : null,
         erroEl()],
-      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => ir(voltar) }, 'Voltar'),
-        h('button', { class: 'ck-bt', type: 'button', disabled: !(okDoc && okPedido && okCart), onclick: () => { E.aceite = false; ir('confirmar'); } }, 'Continuar')),
+      botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => (i ? ir2(i - 1) : ir(anterior)) }, 'Voltar'),
+        h('button', { class: 'ck-bt', type: 'button', disabled: !(dispensado || E.fotos[tipo].length), onclick: () => { if (i < passos.length - 1) return ir2(i + 1); E.aceite = false; ir('confirmar'); } }, 'Continuar')),
     };
   }
   const cartaoFotos = () => { const a = E.semPedido || !pedePedido() ? 0 : E.fotos.pedido.length, b = semCarteirinha() ? 0 : E.fotos.carteirinha.length;
@@ -875,7 +883,7 @@
   }
 
   function recomecar() {
-    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null, ja: null, verTudo: false });
+    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, particularCadastro: false, fotoPasso: 0, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null, ja: null, verTudo: false });
     desenhar();
   }
 
