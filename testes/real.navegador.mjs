@@ -88,7 +88,7 @@ try {
   await page.getByRole('button', { name: 'Confirmar check-in' }).click();
   await page.getByRole('heading', { name: 'Dados conferidos' }).waitFor();
   const fim = await page.locator('main').innerText();
-  assert.match(fim, /procure a recepção e diga que você chegou/); assert.doesNotMatch(fim, /será chamado pelo nome/);
+  assert.match(fim, /procure a recepção e diga que você chegou/); assert.doesNotMatch(fim, /vamos chamar você o mais rápido possível\. Fique atento/);
   assert.match(fim, /número da marcação: 7/);
   assert.equal(ultimoConfirmar.manter, true, 'responsável com filhos mantém a sessão');
   assert.equal(ultimoConfirmar.alteracoes['contato.celular'], '71988887777'); assert.equal(ultimoConfirmar.alteracoes['pessoais.rg'], '1234567');
@@ -103,7 +103,7 @@ try {
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Confirmar check-in' }).click();
   await page.getByRole('heading', { name: 'Chegada registrada' }).waitFor();
-  assert.match(await page.locator('main').innerText(), /será chamado pelo nome/);
+  assert.match(await page.locator('main').innerText(), /vamos chamar você o mais rápido possível\. Fique atento/);
   assert.match(await page.locator('main').innerText(), /Atualizado no cadastro: Celular/);
 
   // ---- sem filhos: a etapa não aparece; o Klingo não confirmou a chegada: nunca "registrada"
@@ -175,7 +175,7 @@ try {
   await page.getByRole('button', { name: 'Confirmar check-in' }).click();
   await heading('Chegada registrada');
   const p1 = await lerTexto();
-  assert.match(p1, /Sua senha\s*8/); assert.match(p1, /Fila de quem tem marcação/); assert.doesNotMatch(p1, /na sua frente|posição/i, 'sem posição na fila'); assert.match(p1, /chamado pelo nome ou pela senha/);
+  assert.match(p1, /Sua senha\s*8/); assert.match(p1, /Fila de quem tem marcação/); assert.doesNotMatch(p1, /na sua frente|posição/i, 'sem posição na fila'); assert.match(p1, /Fique atento ao seu nome ou à sua senha/);
   assert.deepEqual(ultimoConfirmar.contato, { celular: '71988887777', telefone: '7133334444', email: 'novo@exemplo.com', whatsapp: '71977776666' });
   assert.equal(ultimoConfirmar.alteracoes['contato.celular'], '71988887777'); assert.equal(ultimoConfirmar.alteracoes['contato.email'], 'novo@exemplo.com');
   assert.ok(!('whatsapp' in ultimoConfirmar.alteracoes) && !Object.keys(ultimoConfirmar.alteracoes).some((k) => /zap/i.test(k)), 'o WhatsApp não vai como correção do Klingo');
@@ -195,7 +195,7 @@ try {
   await page.getByRole('button', { name: 'Confirmar check-in' }).click();
   await heading('Chegada registrada');
   const p3 = await lerTexto();
-  assert.match(p3, /Não conseguimos colocar você na fila/); assert.doesNotMatch(p3, /será chamado pelo nome/);
+  assert.match(p3, /Não conseguimos colocar você na fila/); assert.doesNotMatch(p3, /vamos chamar você o mais rápido possível\. Fique atento/);
   await page.getByRole('button', { name: 'Concluir' }).click();
 
   // ---- fila desligada de novo: a tela volta a ser a de sempre

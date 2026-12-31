@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 7.4 — 31/12/2026 / Mudança: quem está esperando lê que estamos acompanhando, vamos chamar o mais rápido possível e é para ficar atento.
  * Versão 7.3 — 31/12/2026 / Mudança: confirmação do cadastro novo curta, com "Ver todos os dados".
  * Versão 7.2 — 31/12/2026 / Mudança: "Não sei meu CEP" procura pelo nome da rua (o bairro ajuda a filtrar).
  * Versão 7.1 — 31/12/2026 / Mudança: cadastro de primeira vez em 4 passos curtos; endereço pelo CEP; CPF e nascimento não se repetem; o resumo mostra "Feminino" no lugar de "F".
@@ -32,7 +33,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231n';
+  const VERSAO = '20261231o';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -513,7 +514,7 @@
     const email = campoTexto({ id: 'email', rotulo: 'E-mail novo (só se mudou ou estava errado)', largo: true, type: 'email', inputmode: 'email', valor: j.email, erro: (E.errosForm || {}).email });
     email.addEventListener('input', (ev) => { j.email = ev.target.value; });
     return {
-      conteudo: [h('h1', {}, 'Já recebemos seus dados'), h('p', { class: 'sub' }, 'Não precisa preencher de novo. Diga na recepção que você chegou.'),
+      conteudo: [h('h1', {}, 'Já recebemos seus dados'), h('p', { class: 'sub' }, j.senha ? 'Não precisa preencher de novo. ' + avisoEspera('nome ou à sua senha') : 'Não precisa preencher de novo. Diga na recepção que você chegou.'),
         j.senha ? h('p', { class: 'ck-aviso' }, `Sua senha de hoje é ${j.senha}.`) : null,
         j.enviado ? h('p', { class: 'ck-aviso', role: 'status' }, 'Atualização enviada.') : null,
         h('p', { class: 'ck-info' }, 'Se faltou alguma foto, ou o celular ou o e-mail está errado, envie abaixo.'),
@@ -926,6 +927,7 @@
   }
 
   // A senha é a mesma do "Minha vez": um número por dia. O que muda é a FILA em que ela está.
+  const avisoEspera = (chamadoPor) => `Estamos acompanhando e vamos chamar você o mais rápido possível. Fique atento ao seu ${chamadoPor}.`;
   function cartaoSenha(f) {
     return h('section', { class: 'ck-senha', 'aria-label': 'Sua senha' },
       h('div', { class: 'rot' }, 'Sua senha'), h('div', { class: 'num' }, String(f.senha)),
@@ -939,7 +941,7 @@
         h('div', { class: 'ck-status ' + (f ? 'ok' : 'pre'), role: 'status' },
           f && window.CSI_CENAS ? null : h('div', { class: 'grande', 'aria-hidden': 'true' }, f ? '✅' : '⚠️'),
           h('h1', {}, f ? 'Você está na fila' : 'Dados enviados'),
-          h('p', {}, f ? 'Aguarde: você será chamado pelo nome ou pela senha.' : 'A recepção já recebeu seus dados. Diga na recepção que você chegou.')),
+          h('p', {}, f ? avisoEspera('nome ou à sua senha') : 'A recepção já recebeu seus dados. Diga na recepção que você chegou.')),
         f ? cartaoSenha(f) : null],
       botoes: rodape(h('button', { class: 'ck-bt', type: 'button', onclick: recomecar }, 'Concluir')),
     };
@@ -954,7 +956,7 @@
     const tudoOk = okCheckin.length > 0 && !r.pendentes.length && !falhou.length && !semFila;
     const nomeCampo = (k) => campoDe(k).C?.rotulo || k;
     const titulo = okCheckin.length ? 'Chegada registrada' : f ? 'Você está na fila' : r.gravados.length ? 'Dados atualizados' : 'Dados conferidos';
-    const msg = tudoOk ? (f ? 'Aguarde: você será chamado pelo nome ou pela senha.' : 'Aguarde: você será chamado pelo nome.')
+    const msg = tudoOk ? avisoEspera(f ? 'nome ou à sua senha' : 'nome')
       : okCheckin.length ? 'Quase tudo certo. Passe na recepção para terminar.'
       : f ? 'A recepção termina o registro da sua chegada. Aguarde ser chamado.'
       : 'Falta um passo: procure a recepção e diga que você chegou.';
