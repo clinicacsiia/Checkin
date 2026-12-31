@@ -3,6 +3,7 @@
  *   -> lógica (etapas: início (CPF + nascimento) > marcações > contato > conferir > corrigir > fotos > confirmar > pronto; só a TELA, sem regra de negócio.
  *      Quem não é encontrado vai sozinho para a ficha: início > novo > fotos > confirmar > pronto. Com a fila desligada não há o passo do contato)
  *   -> saída (chamadas a window.CSI_CHECKIN_INTEGRACAO; contrato em js/integracao-real.js)
+ * Versão 6.7 — 31/12/2026 / Mudança: ciência obrigatória no pedido médico (original, assinatura digital válida, análise da recepção).
  * Versão 6.6 — 31/12/2026 / Mudança: fotos uma de cada vez; quem é particular no cadastro não vê o passo da carteirinha.
  * Versão 6.5 — 31/12/2026 / Mudança: no resumo, o celular no lugar de onde mora.
  * Versão 6.4 — 31/12/2026 / Mudança: o e-mail aparece no resumo dos dados.
@@ -25,7 +26,7 @@
  */
 (function () {
   'use strict';
-  const VERSAO = '20261231g';
+  const VERSAO = '20261231h';
   const API = window.CSI_CHECKIN_INTEGRACAO;
 
   // ---------- utilidades ----------
@@ -293,7 +294,7 @@
     E.marcacoes = marc.filter((m) => m.status === 'agendado');
     E.escolhidas = new Set(E.marcacoes.map((m) => m.id));
     E.original = cad; E.atual = JSON.parse(JSON.stringify(cad)); E.aceite = false; E.verTudo = false; E.form = null; E.errosForm = null;
-    E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particularCadastro = /particular/i.test(cad.convenio?.operadora || ''); E.particular = E.particularCadastro; E.fotosEnviadas = false; E.fotosFalharam = false;   // fotos são de UMA pessoa
+    E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particularCadastro = /particular/i.test(cad.convenio?.operadora || ''); E.particular = E.particularCadastro; E.fotosEnviadas = false; E.fotosFalharam = false; E.cientePedido = false;   // fotos são de UMA pessoa
     E.ocupado = false;
     ir('marcacoes');
   }
@@ -486,7 +487,7 @@
   async function seguirNovo(cpf, nasc) {
     const r = await API.acharFicha({ cpf, nascimento: nasc });
     E.ocupado = false; E.tipo = 'novo'; E.aceite = false; E.form = null; E.errosForm = null; E.sessao = null; E.filhos = [];
-    E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false; E.particularCadastro = false;
+    E.fotos = { documento: [], pedido: [], carteirinha: [] }; E.semPedido = false; E.particular = false; E.particularCadastro = false; E.cientePedido = false;
     E.busca = { chave: cpf + nasc, postos: {}, achou: false };   // não repete a mesma consulta no formulário
     if (r.achou) { E.ja = { cpf, nascimento: nasc, senha: r.senha, celular: '', email: '', enviado: false }; return ir('jaEnviada'); }
     E.novo = { ...(E.novo?.cpf === cpf ? E.novo : {}), cpf, nascimento: nasc };
@@ -504,7 +505,7 @@
         j.enviado ? h('p', { class: 'ck-aviso', role: 'status' }, 'Atualização enviada.') : null,
         h('p', { class: 'ck-info' }, 'Se faltou alguma foto, ou o celular ou o e-mail está errado, envie abaixo.'),
         h('form', { class: 'ck-form', novalidate: true, onsubmit: (ev) => { ev.preventDefault(); atualizarFicha(); } }, celular, email),
-        blocoFotos('documento'), blocoFotos('pedido'), blocoFotos('carteirinha'), erroEl()],
+        blocoFotos('documento'), blocoFotos('pedido'), E.fotos.pedido.length ? cienciaPedido() : null, blocoFotos('carteirinha'), erroEl()],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: recomecar }, 'Concluir'), h('button', { class: 'ck-bt', type: 'button', disabled: E.ocupado, onclick: atualizarFicha }, E.ocupado ? 'Enviando…' : 'Enviar atualização')),
     };
   }
@@ -514,6 +515,7 @@
     E.errosForm = null; E.erro = ''; j.enviado = false;
     if (cel && (cel.length !== 11 || cel[2] !== '9')) { E.errosForm = { celular: 'Celular com DDD: (71) 99999-9999.' }; return desenhar(); }
     if (mail && validar({ id: 'email', tipo: 'email' }, mail)) { E.errosForm = { email: 'Confira o e-mail.' }; return desenhar(); }
+    if (E.fotos.pedido.length && !E.cientePedido) { E.erro = 'Marque que está ciente das regras do pedido médico.'; return desenhar(); }
     if (!cel && !mail && !temFoto) { E.erro = 'Anexe uma foto ou digite o celular ou e-mail novo.'; return desenhar(); }
     E.ocupado = true; desenhar();
     const fotos = Object.fromEntries(Object.entries(E.fotos).map(([k, l]) => [k, l.map((u) => u.split(',')[1])]));
@@ -686,6 +688,14 @@
         h('button', { class: 'ck-link', type: 'button', 'aria-label': `Tirar ${F.titulo}, foto ${i + 1}`, onclick: () => { lista.splice(i, 1); desenhar(); } }, 'Tirar')))) : null,
       lista.length < F.max ? h('div', { class: 'ck-anexos' }, entrada('f-cam-' + tipo, { capture: 'environment' }, lista.length ? '📷 Tirar outra foto' : '📷 Tirar foto'), entrada('f-foto-' + tipo, { multiple: true }, '🖼️ Escolher da galeria')) : null);
   }
+  // Regra da clínica para o pedido médico: a pessoa marca que leu antes de seguir.
+  const cienciaPedido = () => cartao('⚠️', 'Atenção ao pedido médico',
+    h('ul', { class: 'ck-regras' },
+      h('li', {}, 'Entregue o pedido original na recepção.'),
+      h('li', {}, 'Se o pedido for digital, ele precisa ter assinatura digital válida.'),
+      h('li', {}, 'Documentos digitais estão sujeitos à análise da recepção.')),
+    h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', id: 'f-cientePedido', checked: E.cientePedido, onchange: (ev) => { E.cientePedido = ev.target.checked; E.erro = ''; desenhar(); } }), h('span', {}, 'Li e estou ciente')));
+
   // Um documento por vez: a pessoa vê uma tarefa só em cada passo.
   function telaFotos() {
     const marcar = (chave, texto) => h('label', { class: 'ck-chk' }, h('input', { type: 'checkbox', id: 'f-' + chave, checked: E[chave], onchange: (ev) => { E[chave] = ev.target.checked; desenhar(); } }), h('span', {}, texto));
@@ -699,11 +709,12 @@
     return {
       conteudo: [h('h1', {}, titulo), h('p', { class: 'sub' }, (passos.length > 1 ? `${i + 1} de ${passos.length}. ` : '') + 'Fotografe o papel inteiro, com boa luz.'),
         dispensado ? null : blocoFotos(tipo),
+        tipo === 'pedido' && !E.semPedido ? cienciaPedido() : null,
         tipo === 'pedido' ? marcar('semPedido', 'Não tenho pedido médico') : null,
         tipo === 'carteirinha' && E.tipo !== 'novo' ? marcar('particular', 'É particular (sem carteirinha)') : null,
         erroEl()],
       botoes: rodape(h('button', { class: 'ck-bt sec', type: 'button', onclick: () => (i ? ir2(i - 1) : ir(anterior)) }, 'Voltar'),
-        h('button', { class: 'ck-bt', type: 'button', disabled: !(dispensado || E.fotos[tipo].length), onclick: () => { if (i < passos.length - 1) return ir2(i + 1); E.aceite = false; ir('confirmar'); } }, 'Continuar')),
+        h('button', { class: 'ck-bt', type: 'button', disabled: !(dispensado || (E.fotos[tipo].length && (tipo !== 'pedido' || E.cientePedido))), onclick: () => { if (i < passos.length - 1) return ir2(i + 1); E.aceite = false; ir('confirmar'); } }, 'Continuar')),
     };
   }
   const cartaoFotos = () => { const a = E.semPedido || !pedePedido() ? 0 : E.fotos.pedido.length, b = semCarteirinha() ? 0 : E.fotos.carteirinha.length;
@@ -883,7 +894,7 @@
   }
 
   function recomecar() {
-    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, particularCadastro: false, fotoPasso: 0, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null, ja: null, verTudo: false });
+    Object.assign(E, { etapa: 'inicio', usaFila: false, tipo: null, contato: null, sessao: null, filhos: [], marcacoes: [], escolhidas: new Set(), original: null, atual: null, grupo: null, resultado: null, aceite: false, ocupado: false, erro: '', cpfDigitado: '', nascDigitado: '', form: null, errosForm: null, novo: null, fotos: { documento: [], pedido: [], carteirinha: [] }, semPedido: false, particular: false, particularCadastro: false, fotoPasso: 0, cientePedido: false, fotosFalharam: false, fotosEnviadas: false, usaFicha: false, busca: null, ja: null, verTudo: false });
     desenhar();
   }
 

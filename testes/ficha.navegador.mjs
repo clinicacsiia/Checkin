@@ -87,6 +87,9 @@ try {
   await page.locator('#f-foto-pedido').setInputFiles({ name: 'f.heic', mimeType: 'image/heic', buffer: Buffer.from('nao e imagem') });
   await page.getByText('Não conseguimos abrir essa imagem (heic').waitFor();
   await anexar('pedido'); await page.locator('img[alt="Pedido médico, foto 1"]').waitFor();
+  assert.match(await page.locator('main').innerText(), /pedido original[\s\S]*assinatura digital válida[\s\S]*análise da recepção/);
+  assert.ok(await seguir.isDisabled(), 'sem marcar a ciência não continua');
+  await page.getByRole('checkbox', { name: 'Li e estou ciente' }).check();
   await seguir.click();
   await page.getByRole('heading', { name: 'Foto da carteirinha' }).waitFor();
   assert.ok(await seguir.isDisabled(), 'sem a carteirinha não continua');
